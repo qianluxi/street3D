@@ -1,0 +1,4 @@
+{
+  "generated_at": "2026-12-29T13:04:28+00:00",
+  "attribution": "# Wensan3D P1 Data Attribution\n\n- OpenStreetMap contributors — building, highway, green area and tree data — ODbL 1.0 — https://www.openstreetmap.org/copyright\n- Overture Maps Foundation — building comparison data — feature-level sources / ODbL / CDLA Permissive 2.0 — https://overturemaps.org\n- Baidu Maps — optional map display/reference only; no map tiles or geometry are extracted by this pipeline.\n\nThis project does not bundle Google Street View or other restricted map imagery as geometry.\n"
+}

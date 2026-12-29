@@ -1,0 +1,33 @@
+{
+  "updated_at": "2026-12-28T15:01:31+00:00",
+  "layers": [
+    {
+      "layer": "buildings",
+      "cached": false,
+      "sha256": "5032f1f1d3a431464892a1a4938e729fcae23d1610ebe242e11cf86002fcd6e2",
+      "elements": 1497,
+      "bytes": 764085
+    },
+    {
+      "layer": "roads",
+      "cached": false,
+      "sha256": "ca2390eb055e9115085f141fa923380bdee9589535766f8bee0aa1493d379f7a",
+      "elements": 1101,
+      "bytes": 624268
+    },
+    {
+      "layer": "green",
+      "cached": false,
+      "sha256": "0ce3840e96e6897372eb42bb337b88ec5cad82e0810ae9626a1f5beedede9f26",
+      "elements": 114,
+      "bytes": 411317
+    },
+    {
+      "layer": "trees",
+      "cached": false,
+      "sha256": "8716c0c1822da46ae1aa9e9f1a1a311835bdbea7a66d1545e5f58ba29983e245",
+      "elements": 4,
+      "bytes": 1744
+    }
+  ]
+}

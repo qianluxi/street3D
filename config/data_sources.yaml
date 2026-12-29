@@ -1,0 +1,35 @@
+osm:
+  provider: "OpenStreetMap"
+  license: "ODbL-1.0"
+  attribution: "© OpenStreetMap contributors"
+  overpass_endpoints:
+    - "https://overpass-api.de/api/interpreter"
+    - "https://overpass.kumi.systems/api/interpreter"
+  timeout_s: 180
+  max_retries: 3
+  layers:
+    buildings:
+      - 'way["building"]'
+      - 'relation["building"]'
+    roads:
+      - 'way["highway"]'
+    green:
+      - 'way["leisure"~"park|garden|nature_reserve"]'
+      - 'relation["leisure"~"park|garden|nature_reserve"]'
+      - 'way["landuse"~"grass|forest|meadow|recreation_ground|village_green"]'
+      - 'relation["landuse"~"grass|forest|meadow|recreation_ground|village_green"]'
+      - 'way["natural"~"wood|scrub|wetland"]'
+      - 'relation["natural"~"wood|scrub|wetland"]'
+      - 'way["barrier"="hedge"]'
+    trees:
+      - 'node["natural"="tree"]'
+      - 'way["natural"="tree_row"]'
+overture:
+  provider: "Overture Maps Foundation"
+  license: "See feature-level sources; ODbL / CDLA Permissive 2.0"
+  type: "building"
+  release: "latest"
+  command: "overturemaps"
+baidu:
+  env_key: "VITE_BAIDU_MAP_AK"
+  note: "Optional official JSAPI basemap comparison; offline Three.js mode must always work."

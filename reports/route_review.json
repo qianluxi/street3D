@@ -1,0 +1,6 @@
+{
+  "status": "approved",
+  "candidate_length_m": 2213.49,
+  "source": "manual data/input/route_centerline.geojson",
+  "requires_manual_approval_flag": false
+}

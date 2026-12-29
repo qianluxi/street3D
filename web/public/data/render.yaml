@@ -1,0 +1,18 @@
+viewer:
+  title: "Wensan3D · 文三西路真实地理数据验证"
+  origin_y: 0
+  background: "#dce7e5"
+  building_known_height: "#c6a878"
+  building_estimated_height: "#6590a2"
+  building_unknown_height: "#a7a7a2"
+  road: "#7d8383"
+  green: "#78a36a"
+  tree: "#315f42"
+  route: "#d65d3a"
+layers:
+  buildings: true
+  roads: true
+  green_areas: true
+  trees: true
+  route_centerline: true
+  aoi: false

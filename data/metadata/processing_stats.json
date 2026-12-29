@@ -1,0 +1,39 @@
+{
+  "processed_at": "2026-12-29T13:04:27+00:00",
+  "route": {
+    "status": "approved",
+    "candidate_length_m": 2213.49,
+    "source": "manual data/input/route_centerline.geojson",
+    "requires_manual_approval_flag": false
+  },
+  "buildings": {
+    "count": 353,
+    "repaired": 1,
+    "rejected_invalid": 0,
+    "height_known": 1,
+    "height_explicit": 0,
+    "height_estimated_from_floors": 1,
+    "height_unknown": 352,
+    "issues": [
+      {
+        "source_id": "19305800",
+        "issue": "geometry_repaired",
+        "original_type": "MultiPolygon",
+        "repaired_type": "MultiPolygon",
+        "original_valid": false
+      }
+    ]
+  },
+  "roads": {
+    "count": 127,
+    "target_road_segments": 24
+  },
+  "green_areas": {
+    "count": 13,
+    "area_m2": 158784.1
+  },
+  "trees": {
+    "point_count": 0,
+    "tree_row_count": 4
+  }
+}

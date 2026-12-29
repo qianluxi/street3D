@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Wensan3D · 文三西路真实地理数据验证</title>
+    <style>
+      :root { color: #20312c; background: #dce7e5; font-family: "Microsoft YaHei", system-ui, sans-serif; }
+      * { box-sizing: border-box; }
+      body { margin: 0; overflow: hidden; }
+      #app { position: fixed; inset: 0; display: grid; grid-template-rows: 54px 1fr 150px; }
+      header { display: flex; align-items: center; gap: 16px; padding: 0 18px; background: #f3f1e8; border-bottom: 1px solid #b9c5bf; z-index: 5; }
+      header h1 { font-size: 18px; margin: 0; letter-spacing: .06em; }
+      header .meta { color: #5b6964; font-size: 12px; }
+      header .spacer { flex: 1; }
+      button { border: 1px solid #9ba9a3; border-radius: 4px; background: #fffdf6; padding: 7px 11px; cursor: pointer; color: #263a33; }
+      button:hover:not(:disabled) { background: #e9f0eb; }
+      button:disabled { opacity: .48; cursor: not-allowed; }
+      #view-wrap { position: relative; min-height: 0; }
+      #view { display: block; width: 100%; height: 100%; }
+      #view-buttons { position: absolute; top: 12px; left: 12px; display: flex; gap: 7px; }
+      #baidu-map { position: absolute; inset: 0; display: none; z-index: 4; }
+      #baidu-map.visible { display: block; }
+      footer { display: grid; grid-template-columns: 230px 1fr 330px; background: #f3f1e8; border-top: 1px solid #b9c5bf; min-height: 0; }
+      footer section { padding: 12px 15px; overflow: auto; border-right: 1px solid #ccd5d0; }
+      footer section:last-child { border-right: 0; }
+      h2 { font-size: 13px; margin: 0 0 8px; letter-spacing: .08em; color: #40524a; }
+      label.layer { display: block; font-size: 13px; margin: 5px 0; }
+      #stats { display: grid; grid-template-columns: repeat(4, minmax(110px, 1fr)); gap: 8px; }
+      .stat { background: #fffdf7; border: 1px solid #d4dbd6; border-radius: 4px; padding: 7px 9px; }
+      .stat b { display: block; font-size: 17px; color: #1f4f45; }
+      .stat span { font-size: 11px; color: #64716c; }
+      #properties { font-size: 12px; line-height: 1.55; white-space: pre-wrap; margin: 0; }
+      .hint { font-size: 11px; color: #6a7771; margin-top: 6px; }
+      .badge { display: inline-block; padding: 2px 6px; border-radius: 3px; background: #e9d8b4; font-size: 11px; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <h1>Wensan3D</h1>
+        <span class="meta">P1 · 杭州文三西路真实地理数据三维验证</span>
+        <span class="spacer"></span>
+        <span id="route-badge" class="badge">路线待人工确认</span>
+        <button id="offline-mode">离线 Three.js</button>
+        <button id="baidu-mode">百度地图对照</button>
+      </header>
+      <main id="view-wrap">
+        <canvas id="view"></canvas>
+        <div id="view-buttons">
+          <button data-view="bird">鸟瞰</button>
+          <button data-view="street">街道视角</button>
+          <button data-view="full">全范围</button>
+        </div>
+        <div id="baidu-map"></div>
+      </main>
+      <footer>
+        <section>
+          <h2>图层控制</h2>
+          <label class="layer"><input type="checkbox" data-layer="buildings" checked /> Buildings 建筑</label>
+          <label class="layer"><input type="checkbox" data-layer="roads" checked /> Roads 道路</label>
+          <label class="layer"><input type="checkbox" data-layer="green_areas" checked /> Green areas 绿化</label>
+          <label class="layer"><input type="checkbox" data-layer="trees" checked /> Trees 树木点</label>
+          <label class="layer"><input type="checkbox" data-layer="route_centerline" checked /> Route 路线候选</label>
+          <label class="layer"><input type="checkbox" data-layer="aoi" /> AOI 草稿</label>
+        </section>
+        <section>
+          <h2>数据统计</h2>
+          <div id="stats"></div>
+          <div class="hint" id="quality-hint"></div>
+        </section>
+        <section>
+          <h2>建筑属性</h2>
+          <pre id="properties">点击一栋建筑查看来源、高度、楼层、许可证和质量等级。</pre>
+        </section>
+      </footer>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

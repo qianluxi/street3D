@@ -1,0 +1,42 @@
+project: Wensan3D
+stage: P1
+area:
+  name: "杭州文三西路三维重建区"
+  city: "杭州市"
+  district: "西湖区"
+  street: "文三西路"
+  start:
+    name: "富丽苑"
+    address: "杭州市西湖区文三西路178号"
+    latitude: 30.2788429
+    longitude: 120.1071683
+    geocoder: "OpenStreetMap Nominatim"
+    status: "candidate"
+  end:
+    name: "西溪国家湿地公园出入口"
+    address: "杭州市西湖区西溪湿地"
+    latitude: 30.2673045
+    longitude: 120.0632592
+    geocoder: "OpenStreetMap Nominatim (park centroid)"
+    status: "candidate"
+  route_name_candidates:
+    - "文三西路"
+  corridor_half_width_m: 180
+  endpoint_extension_m: 60
+  route_snap_tolerance_m: 30
+  require_route_approval: true
+  working_crs: "LOCAL_AEQD"
+  export_crs: "EPSG:4326"
+  bbox:
+    south: 30.262
+    west: 120.058
+    north: 30.288
+    east: 120.112
+  projection_origin:
+    longitude: 120.085
+    latitude: 30.275
+
+building:
+  default_floor_height_m: 3.0
+  unknown_height_preview_m: 25.0
+  min_area_m2: 4.0

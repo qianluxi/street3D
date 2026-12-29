@@ -1,0 +1,10 @@
+.venv/
+.env.local
+node_modules/
+web/dist/
+data/raw/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.log
+*.egg-info/

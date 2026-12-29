@@ -1,0 +1,354 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { hasBaiduKey, mountBaiduMap } from "./map/BaiduMapAdapter";
+
+type LocalGeometry = { type: "Point" | "LineString" | "MultiLineString" | "Polygon" | "MultiPolygon"; coordinates: any };
+type SceneFeature = { id: string; properties: Record<string, any>; geometry: LocalGeometry };
+type ScenePayload = {
+  layers: Record<string, SceneFeature[]>;
+  report: Record<string, any>;
+};
+
+const canvas = document.getElementById("view") as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor("#dce7e5");
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog("#dce7e5", 900, 3000);
+const camera = new THREE.PerspectiveCamera(48, 1, 0.15, 6000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.495;
+scene.add(new THREE.HemisphereLight("#f5f1df", "#63736b", 2.1));
+const sun = new THREE.DirectionalLight("#fff4d7", 2.0);
+sun.position.set(-500, 900, 350);
+scene.add(sun);
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2),
+  new THREE.MeshLambertMaterial({ color: "#c7d2c7" }),
+);
+ground.position.y = -0.05;
+scene.add(ground);
+
+const groups: Record<string, THREE.Group> = {};
+for (const name of ["buildings", "roads", "green_areas", "trees", "tree_rows", "route_centerline", "aoi"]) {
+  groups[name] = new THREE.Group();
+  groups[name].name = name;
+  scene.add(groups[name]);
+}
+
+const buildingMaterials = {
+  source_height: new THREE.MeshLambertMaterial({ color: "#c6a878" }),
+  estimated_from_floors: new THREE.MeshLambertMaterial({ color: "#6590a2" }),
+  unknown: new THREE.MeshLambertMaterial({ color: "#a7a7a2" }),
+};
+const hitMeshes: THREE.Mesh[] = [];
+let sceneData: ScenePayload;
+let bounds = new THREE.Box3();
+
+function threePoint([east, north]: number[], y = 0): THREE.Vector3 {
+  return new THREE.Vector3(east, y, -north);
+}
+
+function polygonParts(geometry: LocalGeometry): number[][][][] {
+  if (geometry.type === "Polygon") return [geometry.coordinates];
+  if (geometry.type === "MultiPolygon") return geometry.coordinates;
+  return [];
+}
+
+function shapeFromRings(rings: number[][][]): THREE.Shape | null {
+  if (!rings.length) return null;
+  const shape = new THREE.Shape();
+  const outer = rings[0];
+  shape.moveTo(outer[0][0], outer[0][1]);
+  for (let i = 1; i < outer.length; i++) shape.lineTo(outer[i][0], outer[i][1]);
+  shape.closePath();
+  for (const ring of rings.slice(1)) {
+    const hole = new THREE.Path();
+    hole.moveTo(ring[0][0], ring[0][1]);
+    for (let i = 1; i < ring.length; i++) hole.lineTo(ring[i][0], ring[i][1]);
+    hole.closePath();
+    shape.holes.push(hole);
+  }
+  return shape;
+}
+
+function addBuildings(features: SceneFeature[]): void {
+  for (const feature of features) {
+    const props = feature.properties;
+    const height = Number(props.display_height_m || 9);
+    const material = buildingMaterials[(props.height_source as keyof typeof buildingMaterials) || "unknown"] ?? buildingMaterials.unknown;
+    for (const rings of polygonParts(feature.geometry)) {
+      const shape = shapeFromRings(rings);
+      if (!shape) continue;
+      const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, steps: 1 });
+      geometry.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.userData.feature = props;
+      groups.buildings.add(mesh);
+      hitMeshes.push(mesh);
+      bounds.expandByObject(mesh);
+    }
+  }
+}
+
+function lineParts(geometry: LocalGeometry): number[][][] {
+  if (geometry.type === "LineString") return [geometry.coordinates];
+  if (geometry.type === "MultiLineString") return geometry.coordinates;
+  if (geometry.type === "Polygon") return geometry.coordinates;
+  if (geometry.type === "MultiPolygon") return geometry.coordinates.flat();
+  return [];
+}
+
+function addRibbons(features: SceneFeature[], group: THREE.Group, defaultWidth: number, fixedColor?: string): void {
+  const geometries: THREE.BufferGeometry[] = [];
+  for (const feature of features) {
+    const props = feature.properties;
+    const width = Number(props.visual_width_m || defaultWidth);
+    const color = new THREE.Color(fixedColor || (props.is_target_road ? "#666d6d" : "#939a96"));
+    for (const line of lineParts(feature.geometry)) {
+      for (let i = 0; i < line.length - 1; i++) {
+        const a = line[i];
+        const b = line[i + 1];
+        const dx = b[0] - a[0];
+        const dy = b[1] - a[1];
+        const len = Math.hypot(dx, dy);
+        if (len < 0.01) continue;
+        const nx = (-dy / len) * width * 0.5;
+        const ny = (dx / len) * width * 0.5;
+        const pts = [
+          [a[0] + nx, a[1] + ny],
+          [a[0] - nx, a[1] - ny],
+          [b[0] - nx, b[1] - ny],
+          [b[0] + nx, b[1] + ny],
+        ];
+        const vertices = pts.flatMap(([east, north]) => [east, fixedColor ? 0.25 : 0.08, -north]);
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+        geom.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: 4 }, () => [color.r, color.g, color.b]).flat(), 3));
+        geom.setIndex([0, 1, 2, 0, 2, 3]);
+        geom.computeVertexNormals();
+        geometries.push(geom);
+      }
+    }
+  }
+  if (geometries.length) {
+    const merged = mergeGeometries(geometries, false);
+    geometries.forEach((g) => g.dispose());
+    if (merged) group.add(new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  }
+}
+
+function addGreen(features: SceneFeature[]): void {
+  const material = new THREE.MeshLambertMaterial({ color: "#78a36a", side: THREE.DoubleSide });
+  for (const feature of features) {
+    for (const rings of polygonParts(feature.geometry)) {
+      const shape = shapeFromRings(rings);
+      if (!shape) continue;
+      const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = 0.03;
+      groups.green_areas.add(mesh);
+    }
+  }
+}
+
+function addTrees(features: SceneFeature[], rows: SceneFeature[]): void {
+  if (features.length) {
+    const geom = new THREE.ConeGeometry(0.8, 3.0, 7);
+    geom.translate(0, 1.5, 0);
+    const instances = new THREE.InstancedMesh(geom, new THREE.MeshLambertMaterial({ color: "#315f42" }), features.length);
+    const matrix = new THREE.Matrix4();
+    features.forEach((feature, i) => {
+      const [east, north] = feature.geometry.coordinates as number[];
+      matrix.makeTranslation(east, 0, -north);
+      instances.setMatrixAt(i, matrix);
+    });
+    instances.instanceMatrix.needsUpdate = true;
+    groups.trees.add(instances);
+  }
+  const linePoints: number[] = [];
+  for (const row of rows) {
+    for (const line of lineParts(row.geometry)) {
+      for (let i = 0; i < line.length - 1; i++) {
+        linePoints.push(line[i][0], 0.35, -line[i][1], line[i + 1][0], 0.35, -line[i + 1][1]);
+      }
+    }
+  }
+  if (linePoints.length) {
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute("position", new THREE.Float32BufferAttribute(linePoints, 3));
+    groups.tree_rows.add(new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ color: "#42734e" })));
+  }
+}
+
+function addAoi(features: SceneFeature[]): void {
+  const material = new THREE.MeshBasicMaterial({ color: "#d65d3a", transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false });
+  for (const feature of features) {
+    const shape = shapeFromRings(polygonParts(feature.geometry)[0] ?? []);
+    if (!shape) continue;
+    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = 0.02;
+    groups.aoi.add(mesh);
+  }
+}
+
+function updateStats(report: Record<string, any>): void {
+  const stats = document.getElementById("stats")!;
+  const items = [
+    ["建筑", report.counts.buildings],
+    ["道路", report.counts.roads],
+    ["绿化区域", report.counts.green_areas],
+    ["单株树木", report.counts.trees],
+    ["已知高度", report.height.known_total],
+    ["高度未知", report.height.unknown],
+    ["树排", report.counts.tree_rows],
+    ["高度已知率", `${(report.height.known_ratio * 100).toFixed(1)}%`],
+  ];
+  stats.innerHTML = items.map(([label, value]) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`).join("");
+  document.getElementById("quality-hint")!.textContent =
+    `状态：${report.status} · 路线：${report.route.status} · 数据来源：OSM / Overture 对照`;
+  document.getElementById("route-badge")!.textContent = report.route.approved ? "路线已批准" : "路线待人工确认";
+}
+
+function setView(kind: string): void {
+  const center = bounds.getCenter(new THREE.Vector3());
+  const size = bounds.getSize(new THREE.Vector3());
+  const radius = Math.max(size.x, size.z, 300);
+  if (kind === "street") {
+    const route = sceneData.layers.route_centerline?.[0];
+    const coords = route?.geometry.coordinates ?? [];
+    if (coords.length >= 2) {
+      const a = threePoint(coords[Math.min(10, coords.length - 2)], 1.75);
+      const b = threePoint(coords[Math.min(30, coords.length - 1)], 1.7);
+      camera.position.copy(a);
+      controls.target.copy(b);
+    }
+  } else {
+    const scale = kind === "full" ? 1.55 : 1.15;
+    controls.target.copy(center);
+    camera.position.set(center.x - radius * 0.55 * scale, radius * 0.72 * scale, center.z + radius * 0.62 * scale);
+  }
+  camera.near = kind === "street" ? 0.1 : 0.5;
+  camera.far = 7000;
+  camera.updateProjectionMatrix();
+  controls.update();
+}
+
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let downAt = { x: 0, y: 0 };
+canvas.addEventListener("pointerdown", (event) => (downAt = { x: event.clientX, y: event.clientY }));
+canvas.addEventListener("pointerup", (event) => {
+  if (Math.hypot(event.clientX - downAt.x, event.clientY - downAt.y) > 4) return;
+  const rect = canvas.getBoundingClientRect();
+  pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hit = raycaster.intersectObjects(hitMeshes, false)[0];
+  const panel = document.getElementById("properties")!;
+  if (!hit) {
+    panel.textContent = "点击一栋建筑查看来源、高度、楼层、许可证和质量等级。";
+    return;
+  }
+  const p = hit.object.userData.feature as Record<string, any>;
+  panel.textContent = [
+    `Building ID: ${p.feature_id}`,
+    `类型: ${p.building_type}`,
+    `名称: ${p.name ?? "—"}`,
+    `楼层数: ${p.floors_above_ground ?? "未知"}`,
+    `真实高度: ${p.height_m ?? "未知"} m`,
+    `渲染高度: ${p.display_height_m} m`,
+    `高度来源: ${p.height_source}${p.height_is_estimated ? "（估算）" : ""}`,
+    `数据来源: ${p.source_provider}`,
+    `许可证: ${p.source_license}`,
+    `数据质量: ${p.data_quality}`,
+    `验证状态: ${p.verification_status}`,
+    `面积: ${p.area_m2} m²`,
+  ].join("\n");
+});
+
+document.querySelectorAll<HTMLButtonElement>("[data-view]").forEach((button) => {
+  button.addEventListener("click", () => setView(button.dataset.view || "bird"));
+});
+document.querySelectorAll<HTMLInputElement>("input[data-layer]").forEach((input) => {
+  input.addEventListener("change", () => (groups[input.dataset.layer!].visible = input.checked));
+});
+
+const baiduButton = document.getElementById("baidu-mode") as HTMLButtonElement;
+const offlineButton = document.getElementById("offline-mode") as HTMLButtonElement;
+const baiduPanel = document.getElementById("baidu-map")!;
+if (!hasBaiduKey()) {
+  baiduButton.disabled = true;
+  baiduButton.title = "配置 VITE_BAIDU_MAP_AK 后启用百度官方 WebGL 地图对照";
+}
+baiduButton.addEventListener("click", async () => {
+  baiduPanel.classList.add("visible");
+  try {
+    const message = await mountBaiduMap(baiduPanel);
+    document.getElementById("route-badge")!.textContent = message;
+  } catch (error) {
+    baiduPanel.classList.remove("visible");
+    alert(String(error));
+  }
+});
+offlineButton.addEventListener("click", () => baiduPanel.classList.remove("visible"));
+
+function resize(): void {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  renderer.setSize(width, height, false);
+  camera.aspect = width / Math.max(1, height);
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+
+function animate(): void {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+async function boot(): Promise<void> {
+  sceneData = await fetch("/data/viewer_scene.json").then((response) => response.json());
+  addBuildings(sceneData.layers.buildings);
+  addRibbons(sceneData.layers.roads, groups.roads, 10);
+  addGreen(sceneData.layers.green_areas);
+  addTrees(sceneData.layers.trees, sceneData.layers.tree_rows);
+  addRibbons(sceneData.layers.route_centerline, groups.route_centerline, 5, "#d65d3a");
+  addAoi(sceneData.layers.aoi);
+  updateStats(sceneData.report);
+  groups.aoi.visible = false;
+  resize();
+  setView("bird");
+  (window as unknown as { __wensan3d: unknown }).__wensan3d = {
+    scene,
+    camera,
+    controls,
+    groups,
+    buildingCount: hitMeshes.length,
+    buildingScreenPoints() {
+      camera.updateMatrixWorld();
+      return hitMeshes
+        .map((mesh) => {
+          mesh.geometry.computeBoundingBox();
+          const world = mesh.geometry.boundingBox!.getCenter(new THREE.Vector3());
+          world.applyMatrix4(mesh.matrixWorld);
+          world.project(camera);
+          return {
+            x: ((world.x + 1) / 2) * canvas.clientWidth,
+            y: ((1 - world.y) / 2) * canvas.clientHeight,
+            z: world.z,
+          };
+        })
+        .filter((point) => point.z > -1 && point.z < 1 && point.x > 5 && point.x < canvas.clientWidth - 5 && point.y > 5 && point.y < canvas.clientHeight - 5);
+    },
+  };
+  animate();
+}
+boot().catch((error) => {
+  console.error(error);
+  document.getElementById("properties")!.textContent = `加载失败: ${String(error)}`;
+});
