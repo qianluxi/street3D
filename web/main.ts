@@ -41,6 +41,8 @@ for (const name of ["buildings", "roads", "green_areas", "trees", "tree_rows", "
 
 const buildingMaterials = {
   source_height: new THREE.MeshLambertMaterial({ color: "#c6a878" }),
+  authorized_source: new THREE.MeshLambertMaterial({ color: "#c6a878" }),
+  CMAB: new THREE.MeshLambertMaterial({ color: "#bd6e56" }),
   estimated_from_floors: new THREE.MeshLambertMaterial({ color: "#6590a2" }),
   unknown: new THREE.MeshLambertMaterial({ color: "#a7a7a2" }),
 };
@@ -198,20 +200,70 @@ function addAoi(features: SceneFeature[]): void {
 
 function updateStats(report: Record<string, any>): void {
   const stats = document.getElementById("stats")!;
+  const enrichment = report.height_enrichment ?? {};
   const items = [
     ["建筑", report.counts.buildings],
     ["道路", report.counts.roads],
     ["绿化区域", report.counts.green_areas],
     ["单株树木", report.counts.trees],
-    ["已知高度", report.height.known_total],
-    ["高度未知", report.height.unknown],
     ["树排", report.counts.tree_rows],
+    ["已知高度", report.height.known_total],
+    ["CMAB估算", report.height.cmab_ml_estimated ?? 0],
+    ["高度未知", report.height.unknown],
     ["高度已知率", `${(report.height.known_ratio * 100).toFixed(1)}%`],
   ];
   stats.innerHTML = items.map(([label, value]) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`).join("");
+  const cmabCount = report.height.cmab_ml_estimated ?? 0;
+  const sourceLabel = enrichment.status === "applied"
+    ? `OSM · CMAB ${String(enrichment.dataset ?? "").replace("CMAB ", "")}（${cmabCount} 栋 B 级机器学习估算） · Overture 对照`
+    : "OSM · Overture 对照（CMAB 尚未补充）";
   document.getElementById("quality-hint")!.textContent =
-    `状态：${report.status} · 路线：${report.route.status} · 数据来源：OSM / Overture 对照`;
+    `状态：${report.status} · 路线：${report.route.status} · 数据来源：${sourceLabel}`;
   document.getElementById("route-badge")!.textContent = report.route.approved ? "路线已批准" : "路线待人工确认";
+}
+
+function propertyText(p: Record<string, any>): string {
+  const lines = [
+    `Building ID: ${p.feature_id}`,
+    `类型: ${p.building_type}`,
+    `名称: ${p.name ?? "—"}`,
+    `楼层数: ${p.floors_above_ground ?? "未知"}`,
+    `高度记录: ${p.height_m ?? "未知"} m${p.height_m != null && p.height_is_estimated ? "（估算值）" : ""}`,
+    `渲染高度: ${p.display_height_m} m`,
+    `高度来源: ${p.height_source}${p.height_is_estimated ? "（估算，非实测）" : ""}`,
+    `数据来源: ${p.source_provider}`,
+    `许可证: ${p.source_license}`,
+    `数据质量: ${p.data_quality}`,
+    `验证状态: ${p.verification_status}`,
+    `面积: ${p.area_m2} m²`,
+  ];
+  if (p.height_source === "CMAB") {
+    lines.push(
+      `高度可信度: ${p.height_confidence ?? "B"} 级（机器学习估算）`,
+      `高度许可: ${p.height_license ?? "—"}`,
+      `CMAB ID: ${p.height_source_id ?? "—"} · 数据集发布年: ${p.height_reference_year ?? "—"}`,
+      `匹配质量: IoU ${p.match_iou ?? "—"} · 质心距 ${p.match_centre_distance_m ?? "—"} m · 面积比 ${p.match_area_ratio ?? "—"}`,
+      `CMAB 功能/年代: ${p.cmab_function ?? "—"} / ${p.cmab_age ?? "—"}`,
+    );
+  }
+  if (p.is_supplemental) {
+    if (p.geometry_is_approximate) {
+      lines.push(
+        "补充轮廓: OSM 缺失；由两块相邻 CMAB 碎片凸包近似合成（D级，不代表真实边界）",
+        `高度估算: 两块 CMAB 碎片面积加权平均（${p.height_confidence ?? "C"}级，非实测）`,
+      );
+    } else {
+      lines.push("补充轮廓: OSM 缺失；几何与高度均来自 CMAB 机器学习估算");
+    }
+    lines.push(`身份复核: ${p.reference_review?.method ?? "人工复核"}（百度地图仅作名称位置参考，未导出百度几何或高度）`);
+  }
+  if (p.cmab_review_candidate) {
+    const candidate = p.cmab_review_candidate;
+    lines.push(
+      `CMAB 复核候选（未采用，不覆盖高度）: ID ${candidate.cmab_id} · ${candidate.height_m} m · IoU ${candidate.iou} · 质心距 ${candidate.centre_distance_m} m`,
+    );
+  }
+  return lines.join("\n");
 }
 
 function setView(kind: string): void {
@@ -254,20 +306,7 @@ canvas.addEventListener("pointerup", (event) => {
     return;
   }
   const p = hit.object.userData.feature as Record<string, any>;
-  panel.textContent = [
-    `Building ID: ${p.feature_id}`,
-    `类型: ${p.building_type}`,
-    `名称: ${p.name ?? "—"}`,
-    `楼层数: ${p.floors_above_ground ?? "未知"}`,
-    `真实高度: ${p.height_m ?? "未知"} m`,
-    `渲染高度: ${p.display_height_m} m`,
-    `高度来源: ${p.height_source}${p.height_is_estimated ? "（估算）" : ""}`,
-    `数据来源: ${p.source_provider}`,
-    `许可证: ${p.source_license}`,
-    `数据质量: ${p.data_quality}`,
-    `验证状态: ${p.verification_status}`,
-    `面积: ${p.area_m2} m²`,
-  ].join("\n");
+  panel.textContent = propertyText(p);
 });
 
 document.querySelectorAll<HTMLButtonElement>("[data-view]").forEach((button) => {
@@ -280,6 +319,7 @@ document.querySelectorAll<HTMLInputElement>("input[data-layer]").forEach((input)
 const baiduButton = document.getElementById("baidu-mode") as HTMLButtonElement;
 const offlineButton = document.getElementById("offline-mode") as HTMLButtonElement;
 const baiduPanel = document.getElementById("baidu-map")!;
+const baiduCanvas = document.getElementById("baidu-canvas")!;
 if (!hasBaiduKey()) {
   baiduButton.disabled = true;
   baiduButton.title = "配置 VITE_BAIDU_MAP_AK 后启用百度官方 WebGL 地图对照";
@@ -287,7 +327,7 @@ if (!hasBaiduKey()) {
 baiduButton.addEventListener("click", async () => {
   baiduPanel.classList.add("visible");
   try {
-    const message = await mountBaiduMap(baiduPanel);
+    const message = await mountBaiduMap(baiduCanvas);
     document.getElementById("route-badge")!.textContent = message;
   } catch (error) {
     baiduPanel.classList.remove("visible");
@@ -328,7 +368,20 @@ async function boot(): Promise<void> {
     camera,
     controls,
     groups,
-    buildingCount: hitMeshes.length,
+    buildingCount: sceneData.layers.buildings.length,
+    buildingMeshCount: hitMeshes.length,
+    buildingSourceCounts: sceneData.layers.buildings.reduce<Record<string, number>>((counts, feature) => {
+      const source = String(feature.properties.height_source ?? "unknown");
+      counts[source] = (counts[source] ?? 0) + 1;
+      return counts;
+    }, {}),
+    cmabPropertyText(featureId?: string) {
+      const mesh = hitMeshes.find((item) => {
+        const props = item.userData.feature as Record<string, any>;
+        return featureId ? props.feature_id === featureId : props.height_source === "CMAB";
+      });
+      return mesh ? propertyText(mesh.userData.feature as Record<string, any>) : "";
+    },
     buildingScreenPoints() {
       camera.updateMatrixWorld();
       return hitMeshes

@@ -22,15 +22,32 @@
       #view-buttons { position: absolute; top: 12px; left: 12px; display: flex; gap: 7px; }
       #baidu-map { position: absolute; inset: 0; display: none; z-index: 4; }
       #baidu-map.visible { display: block; }
+      #baidu-canvas { position: absolute; inset: 0; background: #e7eceb; }
+      #baidu-panel { position: absolute; z-index: 10; top: 14px; right: 14px; width: 286px; padding: 13px 14px; border: 1px solid #b6c2bd; border-radius: 6px; background: rgba(250, 249, 242, .94); box-shadow: 0 5px 20px rgba(24, 43, 36, .2); font-size: 12px; color: #263a33; }
+      #baidu-panel h2 { margin-bottom: 6px; }
+      #baidu-panel .baidu-row { display: flex; align-items: center; gap: 7px; margin: 6px 0; }
+      #baidu-panel .baidu-range { display: grid; grid-template-columns: 1fr 42px; align-items: center; gap: 6px; margin: 10px 0 6px; }
+      #baidu-panel input[type="range"] { width: 100%; accent-color: #2d7061; }
+      #baidu-panel output { text-align: right; font-variant-numeric: tabular-nums; color: #40524a; }
+      #baidu-panel .baidu-actions { display: flex; gap: 6px; margin: 9px 0 7px; }
+      #baidu-panel .baidu-actions button { padding: 5px 8px; font-size: 12px; }
+      #baidu-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin: 8px 0; font-size: 11px; color: #52615b; }
+      #baidu-legend span { display: inline-flex; align-items: center; gap: 4px; }
+      #baidu-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(0,0,0,.18); }
+      #baidu-summary { padding-top: 7px; border-top: 1px solid #d5ddd9; font-size: 11px; line-height: 1.5; color: #40524a; }
+      .baidu-legal { margin: 6px 0 0; font-size: 10px; line-height: 1.45; color: #74817c; }
       footer { display: grid; grid-template-columns: 230px 1fr 330px; background: #f3f1e8; border-top: 1px solid #b9c5bf; min-height: 0; }
       footer section { padding: 12px 15px; overflow: auto; border-right: 1px solid #ccd5d0; }
       footer section:last-child { border-right: 0; }
       h2 { font-size: 13px; margin: 0 0 8px; letter-spacing: .08em; color: #40524a; }
       label.layer { display: block; font-size: 13px; margin: 5px 0; }
-      #stats { display: grid; grid-template-columns: repeat(4, minmax(110px, 1fr)); gap: 8px; }
+      #stats { display: grid; grid-template-columns: repeat(5, minmax(92px, 1fr)); gap: 7px; }
       .stat { background: #fffdf7; border: 1px solid #d4dbd6; border-radius: 4px; padding: 7px 9px; }
       .stat b { display: block; font-size: 17px; color: #1f4f45; }
       .stat span { font-size: 11px; color: #64716c; }
+      #legend { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: 11px; color: #52615b; margin-top: 8px; }
+      #legend span { display: inline-flex; align-items: center; gap: 4px; }
+      #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(0,0,0,.18); }
       #properties { font-size: 12px; line-height: 1.55; white-space: pre-wrap; margin: 0; }
       .hint { font-size: 11px; color: #6a7771; margin-top: 6px; }
       .badge { display: inline-block; padding: 2px 6px; border-radius: 3px; background: #e9d8b4; font-size: 11px; }
@@ -53,7 +70,31 @@
           <button data-view="street">街道视角</button>
           <button data-view="full">全范围</button>
         </div>
-        <div id="baidu-map"></div>
+        <div id="baidu-map">
+          <div id="baidu-canvas"></div>
+          <aside id="baidu-panel" aria-label="百度底图与 OSM 叠加对照">
+            <h2>百度底图 × OSM 叠加对照</h2>
+            <label class="baidu-row"><input id="baidu-buildings-visible" type="checkbox" checked /> OSM 建筑轮廓</label>
+            <label class="baidu-row"><input id="baidu-roads-visible" type="checkbox" checked /> OSM 道路</label>
+            <label class="baidu-row"><input id="baidu-route-visible" type="checkbox" checked /> 骑行路线</label>
+            <label class="baidu-row"><input id="baidu-color-height" type="checkbox" checked /> 按高度来源着色</label>
+            <label class="baidu-row"><input id="baidu-cmab-only" type="checkbox" /> 仅显示 CMAB 已采用建筑</label>
+            <label class="baidu-range" for="baidu-overlay-opacity">OSM 填充透明度 <input id="baidu-overlay-opacity" type="range" min="0" max="0.7" step="0.05" value="0.3" /><output id="baidu-opacity-value" for="baidu-overlay-opacity">30%</output></label>
+            <div class="baidu-actions">
+              <button id="baidu-reset-view" type="button">回到全路段</button>
+            </div>
+            <div id="baidu-legend" aria-label="百度叠加图例">
+              <span><i style="background:#bd6e56"></i>CMAB 估算/合成</span>
+              <span><i style="background:#6590a2"></i>楼层推算</span>
+              <span><i style="background:#c6a878"></i>明确/授权</span>
+              <span><i style="background:#a7a7a2"></i>高度未知</span>
+              <span><i style="background:#00a6d6"></i>统一 OSM 轮廓</span>
+              <span><i style="background:#1f6fb2"></i>OSM 道路</span>
+            </div>
+            <div id="baidu-summary">正在加载 OSM 叠加层…</div>
+            <p class="baidu-legal">底图由百度官方 WebGL JSAPI 实时渲染；叠加层为 OpenStreetMap 贡献者数据（ODbL）。本页不抓取、缓存或导出百度瓦片与建筑几何。</p>
+          </aside>
+        </div>
       </main>
       <footer>
         <section>
@@ -68,6 +109,12 @@
         <section>
           <h2>数据统计</h2>
           <div id="stats"></div>
+          <div id="legend" aria-label="建筑高度来源图例">
+            <span><i style="background:#bd6e56"></i>CMAB 估算/合成（B/C级）</span>
+            <span><i style="background:#6590a2"></i>楼层推算</span>
+            <span><i style="background:#c6a878"></i>明确/授权高度</span>
+            <span><i style="background:#a7a7a2"></i>未知（25 m 预览）</span>
+          </div>
           <div class="hint" id="quality-hint"></div>
         </section>
         <section>

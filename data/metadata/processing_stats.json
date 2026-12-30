@@ -1,19 +1,19 @@
 {
-  "processed_at": "2026-12-29T13:04:27+00:00",
+  "processed_at": "2026-12-29T15:00:41+00:00",
   "route": {
     "status": "approved",
-    "candidate_length_m": 2213.49,
+    "candidate_length_m": 302.5,
     "source": "manual data/input/route_centerline.geojson",
     "requires_manual_approval_flag": false
   },
   "buildings": {
-    "count": 353,
+    "count": 99,
     "repaired": 1,
     "rejected_invalid": 0,
     "height_known": 1,
     "height_explicit": 0,
     "height_estimated_from_floors": 1,
-    "height_unknown": 352,
+    "height_unknown": 98,
     "issues": [
       {
         "source_id": "19305800",
@@ -25,12 +25,12 @@
     ]
   },
   "roads": {
-    "count": 127,
-    "target_road_segments": 24
+    "count": 28,
+    "target_road_segments": 7
   },
   "green_areas": {
-    "count": 13,
-    "area_m2": 158784.1
+    "count": 2,
+    "area_m2": 25904.52
   },
   "trees": {
     "point_count": 0,

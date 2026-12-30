@@ -1,0 +1,28 @@
+{
+  "provider": "CMAB (Tsinghua University research team)",
+  "dataset": "CMAB-The World's First National-Scale Multi-Attribute Building Dataset",
+  "dataset_version": "V5",
+  "mendeley_doi": "10.17632/b4t2wxhn2y.5",
+  "paper_doi": "10.1038/s41597-025-04730-5",
+  "figshare_article": 27992417,
+  "figshare_url": "https://figshare.com/articles/dataset/27992417",
+  "mendeley_url": "https://data.mendeley.com/datasets/b4t2wxhn2y/5",
+  "license": "CC-BY-4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Zhang, Yecheng; Zhao, Huimin; Long, Ying (2025). CMAB: The World's First National-Scale Multi-Attribute Building Dataset. Mendeley Data V5. DOI 10.17632/b4t2wxhn2y.5. CC BY 4.0.",
+  "downloaded_at": "2026-12-29T14:17:26+00:00",
+  "archive_size_bytes": 812755155,
+  "archive_sha256": "177e725801ed2c39199f5c45c98c5ed75537a7d8f90cfd115757d433d466d573",
+  "archive_retained": false,
+  "extracted_natural_city_files": [
+    "data/raw/cmab/processed_977_20220409_all/processed_977_20220409_all.shp"
+  ],
+  "aoi_3857_bbox": [
+    13367440.181,
+    3538952.509,
+    13370547.109,
+    3539676.962
+  ],
+  "features_in_aoi_bbox": 918,
+  "height_nonnull": 918
+}

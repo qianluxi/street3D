@@ -3,6 +3,7 @@ viewer:
   origin_y: 0
   background: "#dce7e5"
   building_known_height: "#c6a878"
+  building_cmab_ml_height: "#bd6e56"
   building_estimated_height: "#6590a2"
   building_unknown_height: "#a7a7a2"
   road: "#7d8383"

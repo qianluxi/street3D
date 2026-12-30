@@ -1,52 +1,166 @@
 {
   "project": "Wensan3D",
   "stage": "P1",
-  "generated_at": "2026-12-29T13:04:28+00:00",
+  "generated_at": "2026-12-30T12:51:00+00:00",
   "status": "warning",
+  "buildings_layer": "buildings_enriched",
   "route": {
     "status": "approved",
-    "length_m": 2213.49,
+    "length_m": 302.5,
     "approved": true
   },
   "counts": {
-    "buildings": 353,
-    "roads": 127,
-    "target_road_segments": 24,
-    "green_areas": 13,
+    "buildings": 105,
+    "osm_buildings": 99,
+    "supplemental_cmab_buildings": 6,
+    "roads": 28,
+    "target_road_segments": 7,
+    "green_areas": 2,
     "trees": 0,
     "tree_rows": 4
   },
   "areas": {
-    "building_footprint_m2": 97171.36,
-    "green_area_m2": 158784.1
+    "building_footprint_m2": 56884.57,
+    "green_area_m2": 25904.52
   },
   "height": {
-    "known_total": 1,
+    "known_total": 46,
     "explicit_source_height": 0,
+    "authorized_source_height": 0,
     "estimated_from_floors": 1,
-    "unknown": 352,
-    "known_ratio": 0.0028
+    "cmab_ml_estimated": 45,
+    "unknown": 59,
+    "known_ratio": 0.4381,
+    "cmab_auto_accept": 39,
+    "cmab_supplemental_osm_missing": 6,
+    "cmab_manual_review": 47,
+    "cmab_conflicts": 0,
+    "cmab_height_confidence_B": 44,
+    "cmab_height_confidence_C": 1
+  },
+  "height_enrichment": {
+    "status": "applied",
+    "dataset": "CMAB V5",
+    "provider": "CMAB (Tsinghua University research team)",
+    "doi": "10.17632/b4t2wxhn2y.5",
+    "paper_doi": "10.1038/s41597-025-04730-5",
+    "license": "CC-BY-4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Zhang, Yecheng; Zhao, Huimin; Long, Ying (2025). CMAB: The World's First National-Scale Multi-Attribute Building Dataset. Mendeley Data V5. DOI 10.17632/b4t2wxhn2y.5. CC BY 4.0.",
+    "method": "ml_estimated",
+    "height_is_estimated": true,
+    "matches": {
+      "osm_buildings": 99,
+      "cmab_aoi_features": 918,
+      "candidate_pairs": 86,
+      "auto_accepted": 39,
+      "manual_review": 47,
+      "unmatched_osm": 13,
+      "supplemental_cmab_footprints_added": 6,
+      "enriched_output_buildings": 105,
+      "conflicts": 0,
+      "auto_conflicts": 0,
+      "review_conflicts": 0,
+      "review_candidates_blocked_by_auto_assignment": 0
+    },
+    "coverage": {
+      "auto_ratio": 0.3939,
+      "auto_plus_review_ratio": 0.8687
+    },
+    "assigned_height_summary_m": {
+      "min": 3.0,
+      "max": 35.6,
+      "mean": 12.0,
+      "median": 10.34
+    },
+    "assigned_match_metrics": {
+      "iou_min": 0.6501,
+      "iou_median": 0.7254,
+      "iou_max": 0.8971,
+      "centre_distance_max_m": 4.88,
+      "area_ratio_min": 0.664,
+      "area_ratio_max": 1.261
+    },
+    "registration": {
+      "dx_m": 0.0,
+      "dy_m": -8.0
+    },
+    "supplemental_buildings": [
+      {
+        "feature_id": "cmab_supplement_29111_29114",
+        "name": "金都新城23幢",
+        "cmab_id": "29111+29114",
+        "height_m": 13.99,
+        "geometry_source": "CMAB fragment composite proxy: convex hull of CMAB fragments 29111+29114; approximate visualization geometry, not a single source footprint",
+        "review_method": "Baidu Maps official JSAPI Geocoder + manual comparison"
+      },
+      {
+        "feature_id": "cmab_supplement_29115",
+        "name": "金都新城25幢",
+        "cmab_id": "29115",
+        "height_m": 8.79,
+        "geometry_source": "CMAB V5 machine-learning footprint; added because OSM footprint is missing",
+        "review_method": "Baidu Maps official JSAPI Geocoder + manual comparison"
+      },
+      {
+        "feature_id": "cmab_supplement_29121",
+        "name": "金都新城27幢",
+        "cmab_id": "29121",
+        "height_m": 8.63,
+        "geometry_source": "CMAB V5 machine-learning footprint; added because OSM footprint is missing",
+        "review_method": "Baidu Maps official JSAPI Geocoder + manual comparison"
+      },
+      {
+        "feature_id": "cmab_supplement_29128",
+        "name": "金都新城29幢",
+        "cmab_id": "29128",
+        "height_m": 6.22,
+        "geometry_source": "CMAB V5 machine-learning footprint; added because OSM footprint is missing",
+        "review_method": "Baidu Maps official JSAPI Geocoder + manual comparison"
+      },
+      {
+        "feature_id": "cmab_supplement_29134",
+        "name": "金都新城30幢",
+        "cmab_id": "29134",
+        "height_m": 11.79,
+        "geometry_source": "CMAB V5 machine-learning footprint; added because OSM footprint is missing",
+        "review_method": "Baidu Maps official JSAPI Geocoder + manual comparison"
+      },
+      {
+        "feature_id": "cmab_supplement_29140",
+        "name": "金都新城31幢",
+        "cmab_id": "29140",
+        "height_m": 11.82,
+        "geometry_source": "CMAB V5 machine-learning footprint; added because OSM footprint is missing",
+        "review_method": "Baidu Maps official JSAPI Geocoder + manual comparison"
+      }
+    ]
   },
   "quality": {
-    "C": 351,
-    "B": 1,
-    "D": 1
+    "B": 39,
+    "C": 64,
+    "D": 2
   },
   "geometry_repairs": 1,
   "invalid_rejected": 0,
   "overture_comparison": {
     "status": "ok",
     "possible_duplicate_count": 0,
-    "same_source_osm_matches": 353,
+    "same_source_osm_matches": 99,
     "overlap_ratio": 1.0
   },
   "issues": [
-    "352 栋建筑缺少明确高度和楼层，P1 中保持未知，仅使用 display_height_m 预览",
+    "59 栋建筑仍缺少可用高度，查看器中仅使用 display_height_m 预览；当前 45 栋为 CMAB 机器学习估算，不能视为实测",
+    "39 栋 OSM 建筑采用 CMAB V5 机器学习估算高度（B 级、未核验）；6 栋 OSM 缺失轮廓经楼栋身份复核后采用 CMAB 补充轮廓（几何与高度均为机器学习估算）；47 栋仅有待复核候选，未覆盖真实高度",
     "当前 OSM 查询范围内未发现带坐标的单株树木，未补造虚拟树木",
     "1 栋建筑几何经过修复，详见 issues.json"
   ],
   "limitations": [
-    "No LiDAR height source is available in P1; building heights remain explicit/floor-estimated/unknown.",
+    "CMAB V5 heights (45 buildings) are machine-learning estimates, not official as-built survey or LiDAR measurements; they remain unverified (confidence B).",
+    "Supplemental JinDu Xincheng footprints are also machine-learning-derived from CMAB because OSM lacks those geometries; Baidu Maps was used only to review building identity labels, not to extract outlines or heights.",
+    "JinDu Xincheng building 23 has no complete footprint in OSM or CMAB. Its displayed footprint is a low-confidence convex-hull proxy fused from two adjacent CMAB fragments (area-weighted height, geometry grade D); it is not a surveyed or source-complete outline.",
+    "The CMAB registration translation is an empirical matching calibration; it is never written back to the source CMAB footprint subset.",
+    "Manual-review CMAB candidates and display_height_m previews are not written to height_m.",
     "OSM tree points are sparse and are not synthesized.",
     "The route is approved by the project owner's completion instruction; any later route edit must be re-approved."
   ]

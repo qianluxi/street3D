@@ -30,6 +30,15 @@ overture:
   type: "building"
   release: "latest"
   command: "overturemaps"
+cmab:
+  provider: "CMAB (Tsinghua University research team)"
+  dataset: "CMAB V5"
+  doi: "10.17632/b4t2wxhn2y.5"
+  paper_doi: "10.1038/s41597-025-04730-5"
+  license: "CC-BY-4.0"
+  license_url: "https://creativecommons.org/licenses/by/4.0/"
+  attribution: "Zhang, Yecheng; Zhao, Huimin; Long, Ying (2025). CMAB: The World's First National-Scale Multi-Attribute Building Dataset. Mendeley Data V5. DOI 10.17632/b4t2wxhn2y.5. CC BY 4.0."
+  used_for: "Machine-learning estimated building heights and, only for manually identity-reviewed OSM gaps, supplemental footprints; confidence B, unverified, not as-built surveys."
 baidu:
   env_key: "VITE_BAIDU_MAP_AK"
   note: "Optional official JSAPI basemap comparison; offline Three.js mode must always work."

@@ -9,6 +9,15 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from .building_height_enrichment import (
+    CMAB_ATTRIBUTION,
+    CMAB_DOI,
+    CMAB_LICENSE,
+    CMAB_LICENSE_URL,
+    CMAB_PAPER_DOI,
+    CMAB_PROVIDER,
+    CMAB_VERSION,
+)
 from .common import (
     CONFIG_DIR,
     METADATA_DIR,
@@ -60,7 +69,34 @@ def _local_geometry_payload(feature: dict[str, Any], proj: Any) -> dict[str, Any
 
 def validate() -> dict[str, Any]:
     cfg = area_config()
-    buildings = _load_layer("buildings")
+    base_buildings = _load_layer("buildings")
+    buildings = base_buildings
+    building_layer = "buildings"
+    supplemental_buildings: list[dict[str, Any]] = []
+    enriched_path = PROCESSED_DIR / "buildings_enriched.geojson"
+    stale_enriched_message: str | None = None
+    if enriched_path.exists():
+        enriched_buildings = read_geojson(enriched_path).get("features", [])
+        base_ids = {f["properties"].get("feature_id") for f in base_buildings}
+        enriched_ids = {f["properties"].get("feature_id") for f in enriched_buildings}
+        extra_ids = enriched_ids - base_ids
+        extras = [f for f in enriched_buildings if f["properties"].get("feature_id") in extra_ids]
+        extras_valid = all(
+            f["properties"].get("is_supplemental") is True
+            and f["properties"].get("height_source") == "CMAB"
+            and f["properties"].get("geometry_source", "").startswith("CMAB")
+            for f in extras
+        )
+        if base_ids.issubset(enriched_ids) and len(enriched_buildings) == len(base_buildings) + len(extra_ids) and extras_valid:
+            buildings = enriched_buildings
+            building_layer = "buildings_enriched"
+            supplemental_buildings = extras
+        else:
+            stale_enriched_message = "CMAB 补充结果与最新 OSM 建筑集合不一致，已回退基础建筑；请重跑 enrich-heights"
+    enrichment_path = REPORTS_DIR / "building_height_enrichment.json"
+    enrichment = json.loads(enrichment_path.read_text(encoding="utf-8")) if enrichment_path.exists() else {}
+    cmab_source_path = METADATA_DIR / "cmab_source.json"
+    cmab_source = json.loads(cmab_source_path.read_text(encoding="utf-8")) if cmab_source_path.exists() else {}
     roads = _load_layer("roads")
     green = _load_layer("green_areas")
     trees = _load_layer("trees")
@@ -74,6 +110,8 @@ def validate() -> dict[str, Any]:
     height_sources = Counter(f["properties"].get("height_source") for f in buildings)
     quality = Counter(f["properties"].get("data_quality") for f in buildings)
     issues: list[str] = []
+    if stale_enriched_message:
+        issues.append(stale_enriched_message)
     if route_props.get("route_status") != "approved":
         issues.append("路线尚未人工确认，route_status=needs_manual_review；aoi.geojson 未生成，仅有 aoi_draft.geojson")
     route_review_path = REPORTS_DIR / "route_review.json"
@@ -82,11 +120,27 @@ def validate() -> dict[str, Any]:
         if not route_review.get("within_tolerance", False):
             snaps = route_review.get("snap_distances_m", {})
             issues.append(
-                f"路线至少一个端点超出吸附容差：起点富丽苑候选 {snaps.get('start')} m，终点西溪边界候选 {snaps.get('end')} m；需人工确认实际出入口"
+                f"路线至少一个端点超出吸附容差：起点{cfg['area']['start']['name']}候选 {snaps.get('start')} m，"
+                f"终点{cfg['area']['end']['name']}候选 {snaps.get('end')} m；需人工确认实际出入口"
             )
     unknown = height_sources.get("unknown", 0)
     if unknown:
-        issues.append(f"{unknown} 栋建筑缺少明确高度和楼层，P1 中保持未知，仅使用 display_height_m 预览")
+        issues.append(
+            f"{unknown} 栋建筑仍缺少可用高度，查看器中仅使用 display_height_m 预览；"
+            f"当前 {height_sources.get('CMAB', 0)} 栋为 CMAB 机器学习估算，不能视为实测"
+        )
+    cmab_counts = enrichment.get("counts", {})
+    if building_layer == "buildings_enriched":
+        if cmab_counts.get("auto_accepted", 0) or supplemental_buildings:
+            issues.append(
+                f"{cmab_counts.get('auto_accepted', 0)} 栋 OSM 建筑采用 CMAB V5 机器学习估算高度（B 级、未核验）；"
+                f"{len(supplemental_buildings)} 栋 OSM 缺失轮廓经楼栋身份复核后采用 CMAB 补充轮廓（几何与高度均为机器学习估算）；"
+                f"{cmab_counts.get('manual_review', 0)} 栋仅有待复核候选，未覆盖真实高度"
+            )
+        if cmab_counts.get("conflicts", 0):
+            issues.append(f"CMAB 一对一匹配发现 {cmab_counts.get('conflicts', 0)} 个一对多/多对一候选冲突，已记录在匹配报告但不自动采用")
+    else:
+        issues.append("尚未生成可用的 CMAB 建筑高度补充结果；可运行 download-cmab 和 enrich-heights")
     if comparison.get("status") != "ok":
         issues.append("Overture 建筑对照数据不可用或下载失败")
     if not trees:
@@ -112,6 +166,7 @@ def validate() -> dict[str, Any]:
         "stage": "P1",
         "generated_at": utc_now(),
         "status": "warning" if issues else "ok",
+        "buildings_layer": building_layer,
         "route": {
             "status": route_props.get("route_status", "unknown"),
             "length_m": route_props.get("route_length_m"),
@@ -119,6 +174,8 @@ def validate() -> dict[str, Any]:
         },
         "counts": {
             "buildings": len(buildings),
+            "osm_buildings": len(base_buildings),
+            "supplemental_cmab_buildings": len(supplemental_buildings),
             "roads": len(roads),
             "target_road_segments": sum(1 for f in roads if f["properties"].get("is_target_road")),
             "green_areas": len(green),
@@ -132,9 +189,53 @@ def validate() -> dict[str, Any]:
         "height": {
             "known_total": sum(v for k, v in height_sources.items() if k != "unknown"),
             "explicit_source_height": height_sources.get("source_height", 0),
+            "authorized_source_height": height_sources.get("authorized_source", 0),
             "estimated_from_floors": height_sources.get("estimated_from_floors", 0),
+            "cmab_ml_estimated": height_sources.get("CMAB", 0),
             "unknown": unknown,
             "known_ratio": round((len(buildings) - unknown) / max(1, len(buildings)), 4),
+            "cmab_auto_accept": cmab_counts.get("auto_accepted", 0) if building_layer == "buildings_enriched" else 0,
+            "cmab_supplemental_osm_missing": len(supplemental_buildings),
+            "cmab_manual_review": cmab_counts.get("manual_review", 0) if building_layer == "buildings_enriched" else 0,
+            "cmab_conflicts": cmab_counts.get("conflicts", 0) if building_layer == "buildings_enriched" else 0,
+            "cmab_height_confidence_B": sum(
+                1
+                for f in buildings
+                if f["properties"].get("height_source") == "CMAB" and f["properties"].get("height_confidence") == "B"
+            ),
+            "cmab_height_confidence_C": sum(
+                1
+                for f in buildings
+                if f["properties"].get("height_source") == "CMAB" and f["properties"].get("height_confidence") == "C"
+            ),
+        },
+        "height_enrichment": {
+            "status": "applied" if building_layer == "buildings_enriched" else "unavailable",
+            "dataset": f"CMAB {CMAB_VERSION}",
+            "provider": CMAB_PROVIDER,
+            "doi": CMAB_DOI,
+            "paper_doi": CMAB_PAPER_DOI,
+            "license": CMAB_LICENSE,
+            "license_url": CMAB_LICENSE_URL,
+            "attribution": CMAB_ATTRIBUTION,
+            "method": "ml_estimated",
+            "height_is_estimated": True,
+            "matches": cmab_counts,
+            "coverage": enrichment.get("coverage", {}),
+            "assigned_height_summary_m": enrichment.get("assigned_height_summary_m", {}),
+            "assigned_match_metrics": enrichment.get("assigned_match_metrics", {}),
+            "registration": enrichment.get("registration", {}).get("chosen", {}),
+            "supplemental_buildings": [
+                {
+                    "feature_id": f["properties"].get("feature_id"),
+                    "name": f["properties"].get("name"),
+                    "cmab_id": f["properties"].get("height_source_id"),
+                    "height_m": f["properties"].get("height_m"),
+                    "geometry_source": f["properties"].get("geometry_source"),
+                    "review_method": (f["properties"].get("reference_review") or {}).get("method"),
+                }
+                for f in supplemental_buildings
+            ],
         },
         "quality": dict(quality),
         "geometry_repairs": repaired,
@@ -147,7 +248,11 @@ def validate() -> dict[str, Any]:
         },
         "issues": issues,
         "limitations": [
-            "No LiDAR height source is available in P1; building heights remain explicit/floor-estimated/unknown.",
+            f"CMAB V5 heights ({height_sources.get('CMAB', 0)} buildings) are machine-learning estimates, not official as-built survey or LiDAR measurements; they remain unverified (confidence B).",
+            "Supplemental JinDu Xincheng footprints are also machine-learning-derived from CMAB because OSM lacks those geometries; Baidu Maps was used only to review building identity labels, not to extract outlines or heights.",
+            "JinDu Xincheng building 23 has no complete footprint in OSM or CMAB. Its displayed footprint is a low-confidence convex-hull proxy fused from two adjacent CMAB fragments (area-weighted height, geometry grade D); it is not a surveyed or source-complete outline.",
+            "The CMAB registration translation is an empirical matching calibration; it is never written back to the source CMAB footprint subset.",
+            "Manual-review CMAB candidates and display_height_m previews are not written to height_m.",
             "OSM tree points are sparse and are not synthesized.",
             "The route is approved by the project owner's completion instruction; any later route edit must be re-approved.",
         ],
@@ -166,6 +271,7 @@ def validate() -> dict[str, Any]:
             ("建筑面积", report["areas"]["building_footprint_m2"]),
             ("绿化面积", report["areas"]["green_area_m2"]),
             ("高度来源", report["height"]),
+            ("CMAB 高度补充", report["height_enrichment"]),
             ("数据质量", report["quality"]),
             ("Overture 对照", report["overture_comparison"]),
         ]
@@ -182,6 +288,10 @@ def validate() -> dict[str, Any]:
 
 - OpenStreetMap contributors — building, highway, green area and tree data — ODbL 1.0 — https://www.openstreetmap.org/copyright
 - Overture Maps Foundation — building comparison data — feature-level sources / ODbL / CDLA Permissive 2.0 — https://overturemaps.org
+- {CMAB_ATTRIBUTION}
+  - Dataset: {CMAB_PROVIDER}, CMAB {CMAB_VERSION}; DOI https://doi.org/{CMAB_DOI}; paper DOI https://doi.org/{CMAB_PAPER_DOI}
+  - License: {CMAB_LICENSE} — {CMAB_LICENSE_URL}
+  - Changes: spatially filtered to the Wensan corridor; ML-estimated heights joined to OpenStreetMap footprints as confidence-B, unverified estimates; verified CMAB-only footprints added for OSM gaps as supplemental buildings with explicit provenance. Source CMAB geometries are not shifted on disk.
 - Baidu Maps — optional map display/reference only; no map tiles or geometry are extracted by this pipeline.
 
 This project does not bundle Google Street View or other restricted map imagery as geometry.
@@ -194,6 +304,16 @@ This project does not bundle Google Street View or other restricted map imagery 
         "sources": [
             {"provider": "OpenStreetMap", "license": "ODbL-1.0", "url": "https://www.openstreetmap.org/copyright"},
             {"provider": "Overture Maps Foundation", "license": src_cfg["overture"]["license"], "dataset": "buildings", "release": None},
+            {
+                "provider": CMAB_PROVIDER,
+                "license": CMAB_LICENSE,
+                "license_url": CMAB_LICENSE_URL,
+                "dataset": f"CMAB {CMAB_VERSION}",
+                "doi": CMAB_DOI,
+                "paper_doi": CMAB_PAPER_DOI,
+                "attribution": CMAB_ATTRIBUTION,
+                "used_for": "machine-learning estimated building heights for OSM footprints and manually identity-reviewed supplemental footprints where OSM is missing (height_confidence=B, geometry review status explicit)",
+            },
         ],
         "raw_metadata": [
             {
@@ -207,6 +327,16 @@ This project does not bundle Google Street View or other restricted map imagery 
     overture_meta = RAW_DIR / "overture" / "buildings.meta.json"
     if overture_meta.exists():
         sources_doc["sources"][1]["release"] = json.loads(overture_meta.read_text(encoding="utf-8")).get("release")
+    if cmab_source:
+        sources_doc["raw_metadata"].append(
+            {
+                "file": "data/raw/cmab/zhejiang.zip",
+                "sha256": cmab_source.get("archive_sha256"),
+                "release": f"CMAB {cmab_source.get('dataset_version', CMAB_VERSION)}",
+                "doi": cmab_source.get("mendeley_doi", CMAB_DOI),
+                "license": cmab_source.get("license", CMAB_LICENSE),
+            }
+        )
     METADATA_DIR.mkdir(parents=True, exist_ok=True)
     (METADATA_DIR / "sources.json").write_text(json.dumps(sources_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (METADATA_DIR / "attribution.json").write_text(json.dumps({"generated_at": utc_now(), "attribution": attribution}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -216,7 +346,11 @@ This project does not bundle Google Street View or other restricted map imagery 
         "city": "Hangzhou",
         "street": "Wensan West Road",
         "created_at": utc_now(),
-        "source_versions": {"OpenStreetMap": "Overpass current snapshot", "Overture": sources_doc["sources"][1].get("release")},
+        "source_versions": {
+            "OpenStreetMap": "Overpass current snapshot",
+            "Overture": sources_doc["sources"][1].get("release"),
+            "CMAB": f"{CMAB_VERSION} ({CMAB_DOI})",
+        },
         "coordinate_system": cfg["area"]["export_crs"],
         "working_crs": cfg["area"]["working_crs"],
         "route_approved": route_props.get("route_status") == "approved",
@@ -232,12 +366,21 @@ This project does not bundle Google Street View or other restricted map imagery 
         src = PROCESSED_DIR / name
         if src.exists():
             shutil.copy2(src, WEB_DATA_DIR / name)
+    staged_enriched = WEB_DATA_DIR / "buildings_enriched.geojson"
+    if building_layer == "buildings_enriched":
+        shutil.copy2(enriched_path, staged_enriched)
+        # Baidu's official JSAPI overlay consumes the enriched staged copy; processed base stays untouched.
+        shutil.copy2(enriched_path, WEB_DATA_DIR / "buildings.geojson")
+    elif staged_enriched.exists():
+        staged_enriched.unlink()
+    if enrichment_path.exists():
+        shutil.copy2(enrichment_path, WEB_DATA_DIR / "building_height_enrichment.json")
     shutil.copy2(REPORTS_DIR / "data_quality_report.json", WEB_DATA_DIR / "data_quality_report.json")
     shutil.copy2(PROJECT_ROOT / "config" / "render.yaml", WEB_DATA_DIR / "render.yaml")
     proj = projection()
-    def local_layer(name: str) -> list[dict[str, Any]]:
+    def local_layer(name: str, features_override: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
         result = []
-        for feature in _load_layer(name):
+        for feature in features_override if features_override is not None else _load_layer(name):
             geom = _local_geometry_payload(feature, proj)
             if geom is not None:
                 result.append({"id": feature["properties"].get("feature_id"), "properties": feature["properties"], "geometry": geom})
@@ -246,8 +389,9 @@ This project does not bundle Google Street View or other restricted map imagery 
         "generated_at": utc_now(),
         "projection": "LOCAL_AEQD",
         "origin": area_config()["area"]["projection_origin"],
+        "buildings_layer": building_layer,
         "layers": {
-            "buildings": local_layer("buildings"),
+            "buildings": local_layer(building_layer, buildings),
             "roads": local_layer("roads"),
             "green_areas": local_layer("green_areas"),
             "trees": local_layer("trees"),

@@ -8,16 +8,16 @@ area:
   start:
     name: "富丽苑"
     address: "杭州市西湖区文三西路178号"
-    latitude: 30.2788429
-    longitude: 120.1071683
-    geocoder: "OpenStreetMap Nominatim"
+    latitude: 30.2784922348
+    longitude: 120.107173858
+    geocoder: "OSM Nominatim 富丽苑住宅面中心投影到文三西路中心线的临街点"
     status: "candidate"
   end:
-    name: "西溪国家湿地公园出入口"
-    address: "杭州市西湖区西溪湿地"
-    latitude: 30.2673045
-    longitude: 120.0632592
-    geocoder: "OpenStreetMap Nominatim (park centroid)"
+    name: "丹桂公寓"
+    address: "杭州市西湖区文三西路丹桂公寓"
+    latitude: 30.2784020008
+    longitude: 120.1040319238
+    geocoder: "OSM 住宅面 675126127 中心 (30.276972,120.104353) 投影到文三西路中心线的临街点"
     status: "candidate"
   route_name_candidates:
     - "文三西路"

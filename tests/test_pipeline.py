@@ -4,7 +4,7 @@ from pathlib import Path
 
 from shapely.geometry import Polygon
 
-from pipeline.common import LocalProjection, building_height_properties, clean_polygon_geometry, parse_length
+from pipeline.common import LocalProjection, area_config, building_height_properties, clean_polygon_geometry, parse_length
 
 
 def test_projection_roundtrip_and_three_axis():
@@ -74,3 +74,18 @@ def test_geojson_schema_when_outputs_exist():
                 for item in value:
                     check_lonlat(item)
         check_lonlat(coords)
+
+
+def test_current_route_is_short_fuliyuan_to_dangui_when_outputs_exist():
+    root = Path(__file__).resolve().parents[1]
+    route_path = root / "data" / "processed" / "route_centerline.geojson"
+    if not route_path.exists():
+        return
+    props = json.loads(route_path.read_text(encoding="utf-8"))["features"][0]["properties"]
+    cfg = area_config()["area"]
+    assert props["route_status"] == "approved"
+    assert props["start_name"] == cfg["start"]["name"] == "富丽苑"
+    assert props["end_name"] == cfg["end"]["name"] == "丹桂公寓"
+    assert 250 <= props["route_length_m"] <= 350
+    assert props["start_snap_distance_m"] <= 1
+    assert props["end_snap_distance_m"] <= 1

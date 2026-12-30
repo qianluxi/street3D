@@ -38,11 +38,11 @@ def _elements(layer: str) -> list[dict[str, Any]]:
     return json.loads(path.read_text(encoding="utf-8")).get("elements", [])
 
 
-def build_route_candidate() -> dict[str, Any]:
+def build_route_candidate(ignore_manual: bool = False) -> dict[str, Any]:
     cfg = area_config()["area"]
     proj = projection()
     manual_path = DATA_DIR / "input" / "route_centerline.geojson"
-    if manual_path.exists():
+    if manual_path.exists() and not ignore_manual:
         manual = json.loads(manual_path.read_text(encoding="utf-8"))
         if manual.get("features"):
             feature = manual["features"][0]
@@ -95,26 +95,11 @@ def build_route_candidate() -> dict[str, Any]:
     end_lon = float(cfg["end"]["longitude"])
     end_lat = float(cfg["end"]["latitude"])
     end_source = cfg["end"].get("geocoder", "configured candidate")
-    # Prefer the actual OSM park boundary over Nominatim's park centroid.
-    park_geoms = []
-    for element in _elements("green"):
-        tags = element.get("tags") or {}
-        if "西溪国家湿地公园" in str(tags.get("name", "")):
-            raw_geom = osm_element_geometry(element)
-            if raw_geom is not None and raw_geom.geom_type in ("Polygon", "MultiPolygon"):
-                park_geoms.append(go_geometry(raw_geom, proj))
-    park_local = unary_union(park_geoms) if park_geoms else None
     start_pt = Point(*proj.project_point(start_lon, start_lat))
     snap_start = nearest_points(local_line, start_pt)[0]
-    if park_local is not None:
-        snap_end, park_edge_pt = nearest_points(local_line, park_local.boundary)
-        end_lon, end_lat = proj.unproject_point(park_edge_pt.x, park_edge_pt.y)
-        end_source = "OSM 西溪国家湿地公园边界距文三西路最近点（候选入口，需人工确认）"
-        end_distance = snap_end.distance(park_edge_pt)
-    else:
-        end_pt = Point(*proj.project_point(end_lon, end_lat))
-        snap_end = nearest_points(local_line, end_pt)[0]
-        end_distance = local_line.distance(end_pt)
+    end_pt = Point(*proj.project_point(end_lon, end_lat))
+    snap_end = nearest_points(local_line, end_pt)[0]
+    end_distance = local_line.distance(end_pt)
     d_start = local_line.project(snap_start)
     d_end = local_line.project(snap_end)
     a, b = sorted((d_start, d_end))
@@ -122,10 +107,15 @@ def build_route_candidate() -> dict[str, Any]:
         raise RuntimeError(f"Route trim is implausibly short: {b - a:.1f} m")
     trimmed_local = substring(local_line, a, b)
     trimmed_wgs = LineString([proj.unproject_point(x, y) for x, y in trimmed_local.coords])
+    used_source_ways = [
+        way_id
+        for way_id, geom in zip(source_ways, road_lines)
+        if go_geometry(geom, proj).distance(trimmed_local) <= 1.0
+    ]
 
     route_props = {
         "feature_id": "route_wensan_west_road_candidate",
-        "source_id": ",".join(source_ways),
+        "source_id": ",".join(used_source_ways),
         "source_provider": "OpenStreetMap",
         "source_license": "ODbL-1.0",
         "name": "文三西路",
@@ -137,9 +127,9 @@ def build_route_candidate() -> dict[str, Any]:
         "start_snap_distance_m": round(local_line.distance(start_pt), 2),
         "end_snap_distance_m": round(end_distance, 2),
         "route_status": "needs_manual_review",
-        "approval_note": "Candidate generated from public OSM and Nominatim; human map confirmation is required.",
+        "approval_note": "Candidate generated from public OSM road geometry and configured endpoint frontage coordinates; human map confirmation is required.",
         "created_at": utc_now(),
-        "source_ways": source_ways,
+        "source_ways": used_source_ways,
     }
     route_feature = {
         "type": "Feature",

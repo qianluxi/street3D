@@ -60,6 +60,50 @@ export function hasBaiduKey(): boolean {
   return Boolean(import.meta.env.VITE_BAIDU_MAP_AK);
 }
 
+type GeoFeature = {
+  properties?: Record<string, any>;
+  geometry: { type: string; coordinates: any };
+};
+type GeoCollection = { features?: GeoFeature[] };
+
+export type BaiduComparisonState = {
+  buildingFeatures: number;
+  buildingPolygons: number;
+  buildingOverlays: number;
+  roadFeatures: number;
+  roadOverlays: number;
+  routeOverlays: number;
+  cmabBuildings: number;
+  cmabPolygons: number;
+  colorByHeight: boolean;
+  cmabOnly: boolean;
+  overlayOpacity: number;
+  buildingsVisible: boolean;
+  roadsVisible: boolean;
+  routeVisible: boolean;
+};
+
+const heightStyles: Record<string, { stroke: string; fill: string }> = {
+  CMAB: { stroke: "#824732", fill: "#bd6e56" },
+  estimated_from_floors: { stroke: "#315f75", fill: "#6590a2" },
+  source_height: { stroke: "#786445", fill: "#c6a878" },
+  authorized_source: { stroke: "#786445", fill: "#c6a878" },
+  unknown: { stroke: "#65706b", fill: "#a7a7a2" },
+};
+const uniformOutline = { stroke: "#007e9f", fill: "#00a6d6" };
+
+function polygonParts(geometry: GeoFeature["geometry"]): number[][][][] {
+  if (geometry.type === "Polygon") return [geometry.coordinates];
+  if (geometry.type === "MultiPolygon") return geometry.coordinates;
+  return [];
+}
+
+function lineParts(geometry: GeoFeature["geometry"]): number[][][] {
+  if (geometry.type === "LineString") return [geometry.coordinates];
+  if (geometry.type === "MultiLineString") return geometry.coordinates;
+  return [];
+}
+
 export async function mountBaiduMap(container: HTMLElement): Promise<string> {
   const ak = import.meta.env.VITE_BAIDU_MAP_AK as string | undefined;
   if (!ak) throw new Error("VITE_BAIDU_MAP_AK 未配置，继续使用离线 Three.js 模式");
@@ -81,36 +125,175 @@ export async function mountBaiduMap(container: HTMLElement): Promise<string> {
   }
   const BMapGL = (window as unknown as { BMapGL?: any }).BMapGL;
   if (!BMapGL) throw new Error("BMapGL SDK 未加载");
+  const byId = <T extends HTMLElement>(id: string): T => {
+    const element = document.getElementById(id);
+    if (!element) throw new Error(`缺少对照控件 #${id}`);
+    return element as T;
+  };
+  const controls = {
+    buildings: byId<HTMLInputElement>("baidu-buildings-visible"),
+    roads: byId<HTMLInputElement>("baidu-roads-visible"),
+    route: byId<HTMLInputElement>("baidu-route-visible"),
+    colorHeight: byId<HTMLInputElement>("baidu-color-height"),
+    cmabOnly: byId<HTMLInputElement>("baidu-cmab-only"),
+    opacity: byId<HTMLInputElement>("baidu-overlay-opacity"),
+    opacityValue: byId<HTMLOutputElement>("baidu-opacity-value"),
+    resetView: byId<HTMLButtonElement>("baidu-reset-view"),
+    summary: byId<HTMLElement>("baidu-summary"),
+  };
+  container.innerHTML = "";
   const map = new BMapGL.Map(container);
   const [centerLon, centerLat] = wgs84ToBd09(120.085, 30.275);
   map.centerAndZoom(new BMapGL.Point(centerLon, centerLat), 15);
   map.enableScrollWheelZoom(true);
-  const [buildings, route] = await Promise.all([
+  const [buildings, roads, route] = await Promise.all([
     fetch("/data/buildings.geojson").then((r) => r.json()),
+    fetch("/data/roads.geojson").then((r) => r.json()),
     fetch("/data/route_centerline.geojson").then((r) => r.json()),
-  ]);
-  const rings = (feature: any): number[][][] => {
-    const g = feature.geometry;
-    if (g.type === "Polygon") return g.coordinates;
-    if (g.type === "MultiPolygon") return g.coordinates.flat();
-    return [];
+  ]) as [GeoCollection, GeoCollection, GeoCollection];
+  const buildingFeatures = buildings.features ?? [];
+  const roadFeatures = roads.features ?? [];
+  const routeFeatures = route.features ?? [];
+  const cmabBuildings = buildingFeatures.filter((feature) => feature.properties?.height_source === "CMAB").length;
+  const cmabPolygons = buildingFeatures
+    .filter((feature) => feature.properties?.height_source === "CMAB")
+    .reduce(
+      (count, feature) => count + polygonParts(feature.geometry).filter((rings) => rings[0]?.length >= 3).length,
+      0,
+    );
+  const buildingPolygonCount = buildingFeatures.reduce(
+    (count, feature) => count + polygonParts(feature.geometry).filter((rings) => rings[0]?.length >= 3).length,
+    0,
+  );
+  let buildingOverlays: any[] = [];
+  let roadOverlays: any[] = [];
+  let routeOverlays: any[] = [];
+
+  const removeOverlays = (overlays: any[]): void => {
+    for (const overlay of overlays) map.removeOverlay(overlay);
+    overlays.length = 0;
   };
-  for (const feature of buildings.features ?? []) {
-    const outer = rings(feature)[0];
-    if (!outer) continue;
-    const points = outer.slice(0, -1).map(([lon, lat]: number[]) => {
+  const pointsFromCoords = (coords: number[][]): any[] =>
+    coords.map(([lon, lat]) => {
       const [bdLon, bdLat] = wgs84ToBd09(lon, lat);
       return new BMapGL.Point(bdLon, bdLat);
     });
-    map.addOverlay(new BMapGL.Polygon(points, { strokeColor: "#315f75", strokeWeight: 1, fillColor: "#6590a2", fillOpacity: 0.28 }));
-  }
-  for (const feature of route.features ?? []) {
-    const coords = feature.geometry.type === "LineString" ? feature.geometry.coordinates : [];
-    const points = coords.map(([lon, lat]: number[]) => {
-      const [bdLon, bdLat] = wgs84ToBd09(lon, lat);
-      return new BMapGL.Point(bdLon, bdLat);
+
+  const getState = (): BaiduComparisonState => ({
+    buildingFeatures: buildingFeatures.length,
+    buildingPolygons: buildingPolygonCount,
+    buildingOverlays: buildingOverlays.length,
+    roadFeatures: roadFeatures.length,
+    roadOverlays: roadOverlays.length,
+    routeOverlays: routeOverlays.length,
+    cmabBuildings,
+    cmabPolygons,
+    colorByHeight: controls.colorHeight.checked,
+    cmabOnly: controls.cmabOnly.checked,
+    overlayOpacity: Number(controls.opacity.value),
+    buildingsVisible: controls.buildings.checked,
+    roadsVisible: controls.roads.checked,
+    routeVisible: controls.route.checked,
+  });
+
+  const syncSummary = (): void => {
+    const state = getState();
+    const scope = state.cmabOnly ? `仅显示 CMAB 已采用建筑 ${state.cmabBuildings} 栋` : `OSM 建筑 ${state.buildingFeatures} 栋 / ${state.buildingPolygons} 个轮廓，道路 ${state.roadFeatures} 条`;
+    controls.summary.textContent = `${scope}；当前叠加 ${state.buildingOverlays} 个建筑轮廓、${state.roadOverlays} 条 OSM 道路。`;
+  };
+
+  const renderBuildings = (): void => {
+    removeOverlays(buildingOverlays);
+    const colorByHeight = controls.colorHeight.checked;
+    const onlyCmab = controls.cmabOnly.checked;
+    const fillOpacity = Number(controls.opacity.value);
+    if (controls.buildings.checked) {
+      for (const feature of buildingFeatures) {
+        const heightSource = String(feature.properties?.height_source ?? "unknown");
+        if (onlyCmab && heightSource !== "CMAB") continue;
+        const heightStyle = heightStyles[heightSource] ?? heightStyles.unknown;
+        const style = colorByHeight ? heightStyle : uniformOutline;
+        for (const rings of polygonParts(feature.geometry)) {
+          const outer = rings[0];
+          if (!outer || outer.length < 4) continue;
+          const points = pointsFromCoords(outer.slice(0, -1));
+          if (points.length < 3) continue;
+          const overlay = new BMapGL.Polygon(points, {
+            strokeColor: style.stroke,
+            strokeWeight: colorByHeight && heightSource === "CMAB" ? 2 : 1.4,
+            strokeOpacity: 0.95,
+            fillColor: style.fill,
+            fillOpacity,
+          });
+          map.addOverlay(overlay);
+          buildingOverlays.push(overlay);
+        }
+      }
+    }
+    syncSummary();
+  };
+
+  const renderRoads = (): void => {
+    removeOverlays(roadOverlays);
+    if (controls.roads.checked) {
+      for (const feature of roadFeatures) {
+        for (const line of lineParts(feature.geometry)) {
+          if (line.length < 2) continue;
+          const overlay = new BMapGL.Polyline(pointsFromCoords(line), {
+            strokeColor: "#1f6fb2",
+            strokeWeight: 1.5,
+            strokeOpacity: 0.62,
+          });
+          map.addOverlay(overlay);
+          roadOverlays.push(overlay);
+        }
+      }
+    }
+    syncSummary();
+  };
+
+  const renderRoute = (): void => {
+    removeOverlays(routeOverlays);
+    if (controls.route.checked) {
+      for (const feature of routeFeatures) {
+        for (const line of lineParts(feature.geometry)) {
+          if (line.length < 2) continue;
+          const overlay = new BMapGL.Polyline(pointsFromCoords(line), {
+            strokeColor: "#d65d3a",
+            strokeWeight: 5,
+            strokeOpacity: 0.94,
+          });
+          map.addOverlay(overlay);
+          routeOverlays.push(overlay);
+        }
+      }
+    }
+    syncSummary();
+  };
+
+  controls.opacityValue.textContent = `${Math.round(Number(controls.opacity.value) * 100)}%`;
+  let pendingBuildingFrame = 0;
+  controls.opacity.oninput = () => {
+    controls.opacityValue.textContent = `${Math.round(Number(controls.opacity.value) * 100)}%`;
+    if (pendingBuildingFrame) return;
+    pendingBuildingFrame = requestAnimationFrame(() => {
+      pendingBuildingFrame = 0;
+      renderBuildings();
     });
-    map.addOverlay(new BMapGL.Polyline(points, { strokeColor: "#d65d3a", strokeWeight: 5 }));
-  }
-  return "百度地图官方 WebGL 底图已加载；本项目几何以 Polyline/Polygon 叠加显示。";
+  };
+  controls.buildings.onchange = renderBuildings;
+  controls.colorHeight.onchange = renderBuildings;
+  controls.cmabOnly.onchange = renderBuildings;
+  controls.roads.onchange = renderRoads;
+  controls.route.onchange = renderRoute;
+  controls.resetView.onclick = () => map.centerAndZoom(new BMapGL.Point(centerLon, centerLat), 15);
+
+  renderBuildings();
+  renderRoads();
+  renderRoute();
+  (window as unknown as { __wensan3dBaidu?: unknown }).__wensan3dBaidu = {
+    getState,
+    map,
+  };
+  return `百度官方底图与 OSM 叠加对照已加载：${buildingFeatures.length} 栋建筑、${roadFeatures.length} 条道路，其中 CMAB 着色 ${cmabBuildings} 栋。`;
 }
