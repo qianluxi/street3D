@@ -2,7 +2,7 @@
 name = "wensan3d"
 version = "0.1.0"
 description = "P1 geodata collection and 3D verification for Wensan West Road"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
   "numpy==2.5.5",
   "geopandas>=1.0",

@@ -102,7 +102,7 @@ $env:PYTHONPATH='.'
 .\.venv\Scripts\python.exe -m pytest -q tests
 ```
 
-当前测试为15项 Python 测试（版本指纹、CMAB 缓存失效、路线几何门禁、AOI 归档、道路宽度、树木 AOI、拒绝过期 enriched、补充轮廓等）+ 前端构建 + 浏览器 smoke test。GitHub Actions 工作流位于 `.github/workflows/ci.yml`，在 `main` push/PR 上执行 Python 3.11 pytest、pnpm 构建和 Chromium 前端测试，并上传 JUnit 与查看器截图作为独立验证证据。
+当前测试为15项 Python 测试（版本指纹、CMAB 缓存失效、路线几何门禁、AOI 归档、道路宽度、树木 AOI、拒绝过期 enriched、补充轮廓等）+ 前端构建 + 浏览器 smoke test。GitHub Actions 工作流位于 `.github/workflows/ci.yml`，在 `main` push/PR 上执行 Python 3.12 pytest、pnpm 构建和 Chromium 前端测试，并上传 JUnit 与查看器截图作为独立验证证据（`numpy==2.5.5` 要求 Python ≥ 3.12）。
 
 ## Three.js 验证页
 
