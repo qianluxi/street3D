@@ -13,6 +13,7 @@ from .building_height_enrichment import download_and_extract_cmab, enrich_height
 from .compare_buildings import compare
 from .download_osm import download_all
 from .download_overture import download as download_overture
+from .osm2threejs_adapter import run_osm2threejs_experiment
 from .process_data import build_route_candidate, process_all, validate_route_geometry
 from .validate import validate
 from .versioning import aoi_identity, current_aoi_status, route_identity
@@ -96,6 +97,7 @@ def main() -> None:
             "validate-route",
             "build-aoi",
             "compare",
+            "osm2threejs-experiment",
             "validate",
             "approve-route",
             "all",
@@ -162,6 +164,8 @@ def main() -> None:
     elif args.command == "compare":
         full = compare()
         result = {key: value for key, value in full.items() if key != "candidates"}
+    elif args.command == "osm2threejs-experiment":
+        result = run_osm2threejs_experiment()
     elif args.command == "validate":
         result = validate()
     else:

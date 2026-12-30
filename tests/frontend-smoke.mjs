@@ -55,6 +55,8 @@ const buildingCounts = await page.evaluate(() => ({
   features: window.__wensan3d.buildingCount,
   meshes: window.__wensan3d.buildingMeshCount,
 }));
+const renderInfo = await page.evaluate(() => window.__wensan3d.renderInfo);
+const treeInstanceCount = await page.evaluate(() => window.__wensan3d.treeInstanceCount);
 const cmabProperty = await page.evaluate(() => window.__wensan3d.cmabPropertyText());
 const supplementalProperty = await page.evaluate(() => window.__wensan3d.cmabPropertyText("cmab_supplement_29115"));
 const compositeProperty = await page.evaluate(() => window.__wensan3d.cmabPropertyText("cmab_supplement_29111_29114"));
@@ -212,6 +214,11 @@ await browser.close();
 const ok =
   stats.length >= 8 &&
   buildingCounts.features === report.counts.buildings &&
+  renderInfo.shadows === true &&
+  renderInfo.facadeMaterial === "MeshStandardMaterial" &&
+  renderInfo.skyShader === true &&
+  renderInfo.clusteredTreeCanopy === true &&
+  treeInstanceCount === report.counts.trees &&
   report.height.cmab_ml_estimated > 0 &&
   sourceCounts.CMAB === report.height.cmab_ml_estimated &&
   stats.some((item) => item.includes("CMAB估算")) &&
@@ -232,6 +239,8 @@ console.log(JSON.stringify({
   ok,
   stats,
   buildingCounts,
+  renderInfo,
+  treeInstanceCount,
   sourceCounts,
   cmabFromReport: report.height.cmab_ml_estimated,
   supplementalFromReport: report.height.cmab_identity_reviewed_supplements,

@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Wensan3D · osm2threejs building probe — 3D City Model (osm2threejs)</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body, html { width: 100%; height: 100%; overflow: hidden; background: #f5f2eb; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #fff; }
+#webgl-canvas { width: 100%; height: 100%; display: block; }
+
+/* HUD UI */
+#hud-top {
+  position: absolute; top: 16px; left: 16px;
+  background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  padding: 12px 18px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5); pointer-events: auto; z-index: 10;
+}
+.brand-title { font-size: 1.15rem; font-weight: 700; background: linear-gradient(135deg, #38bdf8, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.brand-sub { font-size: 0.78rem; color: #94a3b8; margin-top: 2px; }
+
+#hud-controls {
+  position: absolute; top: 16px; right: 16px;
+  background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  padding: 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5); width: 240px; font-size: 0.82rem; z-index: 10;
+}
+.ctrl-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.ctrl-row label { color: #cbd5e1; font-weight: 500; }
+.slider { width: 100px; accent-color: #38bdf8; }
+.btn { background: #1e293b; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.15); padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.78rem; width: 100%; transition: all 0.2s; }
+.btn:hover { background: #38bdf8; color: #090d16; font-weight: 600; }
+
+#stats-box {
+  position: absolute; bottom: 16px; left: 16px;
+  background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(8px);
+  padding: 8px 14px; border-radius: 8px; font-size: 0.75rem; color: #94a3b8; border: 1px solid rgba(255,255,255,0.08);
+}
+#stats-box span { color: #38bdf8; font-weight: 600; }
+
+#crosshair {
+  position: absolute; top: 50%; left: 50%; width: 8px; height: 8px;
+  background: rgba(255, 255, 255, 0.8); border-radius: 50%;
+  transform: translate(-50%, -50%); display: none; pointer-events: none;
+}
+</style>
+<!-- Three.js + OrbitControls CDN -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+
+<div id="hud-top">
+  <div class="brand-title">Wensan3D · osm2threejs building probe</div>
+  <div class="brand-sub">osm2threejs &middot; 3D Procedural Engine &middot; Theme: Editorial Paper</div>
+</div>
+
+<div id="hud-controls">
+  <div class="ctrl-row">
+    <label>Sun Altitude:</label>
+    <input type="range" id="sunAltitude" class="slider" min="5" max="85" value="45">
+  </div>
+  <div class="ctrl-row">
+    <label>Sun Azimuth:</label>
+    <input type="range" id="sunAzimuth" class="slider" min="0" max="360" value="135">
+  </div>
+  <div class="ctrl-row">
+    <label>Camera Mode:</label>
+    <select id="camMode" class="btn" style="width:110px;padding:3px;">
+      <option value="orbit">Orbit (3D Orbit)</option>
+      <option value="walk">First-Person Walk</option>
+    </select>
+  </div>
+  <div style="margin-top:8px; display:flex; gap:6px;">
+    <button id="resetCamBtn" class="btn">Reset View</button>
+  </div>
+</div>
+
+<div id="stats-box">
+  Buildings: <span>48</span> &middot; Roads: <span>0</span> (0.0 km) &middot; Trees: <span>0</span>
+</div>
+
+<div id="crosshair"></div>
+<canvas id="webgl-canvas"></canvas>
+
+<script>
+const SCENE_DATA = {"name": "Wensan3D \u00b7 osm2threejs building probe", "theme": {"name": "Editorial Paper", "islandColor": "#e6dfd3", "terrainOutsideColor": "#fdfbf7", "terrainSideColor": "#b9aa96", "roadColor": "#7c5c43", "parkColor": "#c2c5aa", "sportColor": "#aeb89a", "waterColor": "#9ab8c2", "buildingWallColor": "#f4ede2", "buildingRoofColor": "#c9b9a6", "roofTexture": "RoofA", "assetTheme": "Civic Heritage", "lightingPreset": "warm_sun", "backgroundColor": "#f5f2eb", "fogColor": "#e8e2d5", "fogDensity": 0.001}, "bbox": [120.1011192, 30.2762556, 120.1100934, 30.2805553], "center": [120.1056063, 30.27840545], "buildings": [{"id": -7, "poly": [[373.21, -99.51], [372.65, -72.73], [431.47, -71.51], [431.73, -83.72], [383.86, -84.72], [384.17, -99.29], [373.21, -99.51]], "holes": [], "h": 6.0, "min_h": 0.0, "levels": 2, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "residential"}, {"id": -16, "poly": [[269.11, -55.93], [269.14, -45.58], [284.11, -45.62], [284.12, -42.85], [329.89, -42.98], [329.86, -53.33], [283.9, -53.19], [283.89, -55.98], [269.11, -55.93]], "holes": [], "h": 9.8, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -25, "poly": [[274.14, -85.5], [274.11, -75.14], [292.02, -75.1], [292.02, -72.28], [327.36, -72.17], [327.39, -82.52], [291.8, -82.63], [291.81, -85.44], [274.14, -85.5]], "holes": [], "h": 6.3, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -34, "poly": [[277.85, -114.02], [277.88, -103.67], [296.6, -103.71], [296.6, -100.94], [328.64, -100.65], [328.62, -111.0], [296.39, -111.28], [296.38, -114.07], [277.85, -114.02]], "holes": [], "h": 5.7, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -43, "poly": [[280.62, -140.66], [280.53, -130.52], [333.22, -130.02], [333.19, -125.61], [353.76, -125.41], [353.85, -135.35], [332.97, -135.55], [333.02, -140.16], [280.62, -140.66]], "holes": [], "h": 10.9, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -51, "poly": [[238.0, -39.16], [96.67, -40.35], [101.19, -53.66], [84.45, -56.85], [79.8, -39.33], [82.64, -21.2], [237.85, -19.92], [238.0, -39.16]], "holes": [], "h": 19.0, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -60, "poly": [[229.19, -49.54], [232.52, -59.89], [181.34, -75.21], [163.86, -73.14], [150.96, -63.21], [158.45, -55.74], [165.52, -61.96], [178.42, -64.86], [229.19, -49.54]], "holes": [], "h": 4.6, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -69, "poly": [[121.45, -78.19], [114.11, -72.06], [111.42, -75.26], [102.43, -67.75], [117.08, -50.4], [124.82, -56.86], [122.42, -59.72], [130.99, -66.89], [121.45, -78.19]], "holes": [], "h": 29.0, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -78, "poly": [[134.89, -115.19], [127.56, -109.06], [124.86, -112.25], [115.88, -104.75], [130.52, -87.39], [138.27, -93.87], [135.86, -96.72], [144.43, -103.88], [134.89, -115.19]], "holes": [], "h": 35.6, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -83, "poly": [[21.65, -74.25], [15.52, -52.39], [36.82, -46.48], [42.95, -68.34], [21.65, -74.25]], "holes": [], "h": 15.8, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -88, "poly": [[35.87, -115.06], [29.81, -91.05], [47.92, -86.53], [53.98, -110.53], [35.87, -115.06]], "holes": [], "h": 15.9, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -93, "poly": [[46.85, -156.86], [37.28, -134.01], [54.52, -126.87], [64.08, -149.72], [46.85, -156.86]], "holes": [], "h": 8.8, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -102, "poly": [[133.69, -238.33], [133.69, -226.94], [146.17, -226.94], [146.17, -222.19], [179.67, -222.19], [179.67, -233.36], [147.84, -233.36], [147.84, -238.33], [133.69, -238.33]], "holes": [], "h": 6.8, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -107, "poly": [[-60.71, -98.27], [-61.37, -86.47], [-20.38, -84.22], [-19.72, -96.02], [-60.71, -98.27]], "holes": [], "h": 15.1, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -112, "poly": [[-50.22, -122.28], [-50.66, -110.08], [-11.53, -108.66], [-11.08, -120.86], [-50.22, -122.28]], "holes": [], "h": 10.0, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -117, "poly": [[-291.56, -167.41], [-295.21, -153.05], [-261.17, -144.47], [-257.51, -158.83], [-291.56, -167.41]], "holes": [], "h": 17.8, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -122, "poly": [[-278.66, -223.29], [-282.32, -208.94], [-248.27, -200.37], [-244.61, -214.72], [-278.66, -223.29]], "holes": [], "h": 7.3, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -139, "poly": [[-172.85, -40.07], [-173.09, -26.83], [-97.33, -25.46], [-97.13, -36.46], [-102.13, -36.54], [-101.91, -48.77], [-117.73, -49.06], [-117.94, -37.45], [-125.85, -37.6], [-125.62, -50.22], [-141.02, -50.5], [-141.24, -38.91], [-149.58, -39.05], [-149.34, -52.49], [-166.4, -52.8], [-166.64, -39.96], [-172.85, -40.07]], "holes": [], "h": 15.4, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -148, "poly": [[-149.85, -92.26], [-150.35, -78.85], [-155.06, -79.01], [-155.48, -67.62], [-129.08, -66.65], [-128.64, -78.63], [-134.29, -78.84], [-133.81, -91.67], [-149.85, -92.26]], "holes": [], "h": 5.3, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -153, "poly": [[-255.63, -123.71], [-255.92, -110.05], [-229.7, -109.51], [-229.41, -123.17], [-255.63, -123.71]], "holes": [], "h": 13.6, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -158, "poly": [[-218.59, -122.05], [-218.88, -108.39], [-192.66, -107.85], [-192.37, -121.5], [-218.59, -122.05]], "holes": [], "h": 13.4, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -163, "poly": [[-219.43, -92.24], [-219.71, -78.58], [-193.49, -78.04], [-193.21, -91.7], [-219.43, -92.24]], "holes": [], "h": 10.2, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -168, "poly": [[-244.79, -154.74], [-245.53, -142.53], [-202.87, -139.96], [-202.13, -152.17], [-244.79, -154.74]], "holes": [], "h": 10.3, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -185, "poly": [[-123.13, -87.54], [-124.21, -69.48], [-114.46, -68.9], [-114.16, -73.99], [-105.88, -73.5], [-106.48, -63.45], [-98.41, -62.97], [-98.12, -67.89], [-86.5, -67.21], [-85.56, -82.95], [-96.8, -83.61], [-97.04, -79.66], [-104.1, -80.07], [-103.55, -89.3], [-112.3, -89.82], [-112.49, -86.91], [-123.13, -87.54]], "holes": [], "h": 6.3, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -202, "poly": [[-184.03, -170.19], [-185.12, -152.12], [-175.37, -151.55], [-175.06, -156.65], [-166.78, -156.15], [-167.39, -146.09], [-159.32, -145.62], [-159.03, -150.54], [-147.4, -149.85], [-146.46, -165.59], [-157.71, -166.26], [-157.95, -162.3], [-165.01, -162.71], [-164.45, -171.94], [-173.22, -172.47], [-173.39, -169.56], [-184.03, -170.19]], "holes": [], "h": 15.8, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -219, "poly": [[-171.3, -206.33], [-172.38, -188.27], [-162.63, -187.7], [-162.34, -192.79], [-154.05, -192.3], [-154.65, -182.24], [-146.58, -181.77], [-146.3, -186.69], [-134.66, -185.99], [-133.72, -201.73], [-144.98, -202.4], [-145.21, -198.44], [-152.27, -198.86], [-151.72, -208.1], [-160.48, -208.62], [-160.65, -205.7], [-171.3, -206.33]], "holes": [], "h": 14.6, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -244, "poly": [[-213.43, -200.19], [-204.22, -199.59], [-203.88, -204.74], [-195.59, -204.19], [-196.24, -194.19], [-188.17, -193.66], [-187.84, -198.64], [-176.29, -197.89], [-175.25, -213.63], [-186.53, -214.36], [-186.79, -210.35], [-193.87, -210.8], [-193.26, -219.99], [-202.03, -220.56], [-202.23, -217.71], [-210.01, -218.22], [-209.6, -224.55], [-218.04, -225.09], [-218.32, -220.94], [-227.84, -221.56], [-228.83, -206.44], [-221.0, -205.93], [-220.67, -210.92], [-212.75, -210.4], [-213.43, -200.19]], "holes": [], "h": 9.6, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -261, "poly": [[-104.42, -118.87], [-104.68, -102.47], [-96.48, -102.35], [-96.54, -97.84], [-85.9, -97.67], [-85.78, -105.82], [-78.19, -105.7], [-78.13, -109.0], [-67.8, -108.85], [-67.53, -125.82], [-76.25, -125.95], [-76.32, -121.89], [-86.16, -122.05], [-86.27, -115.55], [-96.73, -115.72], [-96.68, -118.73], [-104.42, -118.87]], "holes": [], "h": 7.6, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -278, "poly": [[-119.78, -197.24], [-120.4, -182.31], [-112.14, -181.97], [-111.97, -186.29], [-100.78, -185.82], [-100.5, -192.56], [-92.66, -192.24], [-92.46, -197.05], [-83.17, -196.67], [-82.52, -212.14], [-91.58, -212.51], [-91.71, -209.31], [-102.51, -209.77], [-102.86, -201.17], [-110.27, -201.48], [-110.47, -196.87], [-119.78, -197.24]], "holes": [], "h": 12.4, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -303, "poly": [[-76.19, -211.09], [-76.39, -194.86], [-67.84, -194.76], [-67.88, -190.76], [-60.89, -190.68], [-60.98, -182.01], [-51.92, -181.91], [-51.97, -177.91], [-44.4, -177.82], [-44.51, -169.16], [-34.51, -169.04], [-34.55, -165.24], [-26.57, -165.15], [-26.4, -179.29], [-34.95, -179.39], [-34.87, -185.46], [-42.42, -185.55], [-42.37, -189.55], [-49.73, -189.64], [-49.67, -195.52], [-56.85, -195.6], [-56.77, -203.34], [-64.53, -203.43], [-64.45, -210.96], [-76.19, -211.09]], "holes": [], "h": 7.8, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "yes"}, {"id": -312, "poly": [[-359.96, 62.06], [-360.33, 73.16], [-364.31, 73.03], [-364.56, 80.38], [-343.22, 81.09], [-343.01, 74.83], [-347.05, 74.7], [-346.65, 62.51], [-359.96, 62.06]], "holes": [], "h": 16.2, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -321, "poly": [[-366.79, 111.69], [-344.5, 112.36], [-344.33, 106.69], [-348.47, 106.56], [-348.21, 97.53], [-362.45, 97.11], [-362.71, 105.56], [-366.6, 105.44], [-366.79, 111.69]], "holes": [], "h": 17.2, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -326, "poly": [[-431.06, 56.56], [-431.73, 71.46], [-376.11, 73.96], [-375.43, 59.06], [-431.06, 56.56]], "holes": [], "h": 13.4, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -331, "poly": [[-245.48, 104.1], [-245.82, 114.53], [-218.67, 115.49], [-218.31, 105.05], [-245.48, 104.1]], "holes": [], "h": 7.2, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -336, "poly": [[-334.98, 42.06], [-335.32, 52.49], [-292.44, 53.45], [-292.09, 43.02], [-334.98, 42.06]], "holes": [], "h": 3.0, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -345, "poly": [[-332.44, 6.03], [-332.8, 19.44], [-308.47, 19.06], [-308.09, 23.53], [-291.99, 23.91], [-291.99, 28.37], [-274.01, 28.37], [-274.39, 6.77], [-332.44, 6.03]], "holes": [], "h": 7.9, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -350, "poly": [[-214.46, 224.57], [-214.48, 238.17], [-157.56, 238.33], [-157.53, 224.72], [-214.46, 224.57]], "holes": [], "h": 8.2, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -355, "poly": [[99.45, 66.66], [99.45, 52.8], [168.1, 53.31], [167.58, 69.73], [99.45, 66.66]], "holes": [], "h": 13.4, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "residential"}, {"id": -360, "poly": [[173.26, 69.22], [173.26, 56.9], [239.84, 61.52], [240.36, 75.9], [173.26, 69.22]], "holes": [], "h": 14.7, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "residential"}, {"id": -369, "poly": [[224.44, -221.68], [237.02, -218.13], [240.16, -229.21], [227.84, -232.68], [226.81, -228.89], [215.12, -232.68], [211.47, -221.54], [223.16, -217.75], [224.44, -221.68]], "holes": [], "h": 6.1, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -374, "poly": [[199.87, -235.39], [196.27, -224.24], [207.74, -220.57], [211.34, -231.72], [199.87, -235.39]], "holes": [], "h": 6.1, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -379, "poly": [[187.38, -236.21], [183.79, -225.06], [195.26, -221.4], [198.86, -232.55], [187.38, -236.21]], "holes": [], "h": 6.1, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -397, "poly": [[-181.94, 47.18], [-181.98, 47.18], [-198.74, 57.28], [-198.74, 57.31], [-198.99, 64.38], [-198.99, 64.41], [-198.97, 64.43], [-197.22, 65.29], [-197.19, 65.3], [-197.16, 65.3], [-190.0, 64.71], [-189.97, 64.71], [-169.34, 57.58], [-169.34, 57.55], [-169.08, 47.81], [-169.08, 47.78], [-169.11, 47.77], [-181.94, 47.18]], "holes": [], "h": 14.0, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -420, "poly": [[-157.99, 80.16], [-157.96, 80.16], [-122.45, 82.53], [-122.37, 82.53], [-115.74, 82.24], [-115.71, 82.24], [-115.71, 82.21], [-115.45, 65.63], [-115.45, 65.6], [-115.48, 65.6], [-134.51, 64.72], [-134.64, 64.71], [-134.78, 64.68], [-134.91, 64.64], [-135.04, 64.58], [-139.4, 62.35], [-139.43, 62.33], [-139.46, 62.33], [-156.67, 62.63], [-156.7, 62.63], [-156.71, 62.66], [-157.99, 80.13], [-157.99, 80.16]], "holes": [], "h": 8.8, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -457, "poly": [[-205.18, 95.31], [-205.18, 95.34], [-204.93, 107.76], [-204.92, 107.79], [-204.89, 107.79], [-158.02, 111.05], [-157.97, 111.06], [-142.3, 110.76], [-142.27, 110.76], [-142.27, 110.73], [-142.01, 93.26], [-142.01, 93.23], [-142.04, 93.23], [-152.55, 92.34], [-152.58, 92.34], [-152.59, 92.37], [-153.38, 96.01], [-153.41, 96.12], [-153.45, 96.24], [-153.5, 96.35], [-153.57, 96.45], [-153.64, 96.55], [-153.72, 96.64], [-153.81, 96.72], [-153.91, 96.8], [-154.02, 96.86], [-154.13, 96.92], [-154.24, 96.96], [-154.36, 96.99], [-154.48, 97.01], [-154.61, 97.02], [-154.73, 97.02], [-194.33, 94.42], [-194.35, 94.42], [-194.38, 94.42], [-205.15, 95.31], [-205.18, 95.31]], "holes": [], "h": 8.6, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -505, "poly": [[-205.18, 142.84], [-205.15, 142.85], [-175.05, 144.63], [-174.98, 144.63], [-164.22, 144.04], [-164.19, 144.03], [-164.18, 144.0], [-163.67, 128.92], [-163.67, 128.88], [-163.7, 128.88], [-182.37, 128.88], [-182.5, 128.88], [-182.63, 128.86], [-182.76, 128.82], [-182.88, 128.78], [-183.0, 128.72], [-183.11, 128.66], [-183.21, 128.58], [-183.31, 128.49], [-183.39, 128.39], [-183.47, 128.29], [-183.53, 128.17], [-183.58, 128.05], [-184.29, 126.24], [-184.3, 126.21], [-184.33, 126.2], [-188.78, 125.47], [-188.9, 125.45], [-189.02, 125.41], [-189.13, 125.36], [-189.24, 125.3], [-189.35, 125.23], [-189.45, 125.15], [-189.53, 125.06], [-189.61, 124.96], [-189.68, 124.85], [-189.74, 124.74], [-189.79, 124.63], [-189.82, 124.51], [-189.85, 124.38], [-189.97, 123.57], [-189.97, 123.54], [-190.0, 123.53], [-204.89, 122.94], [-204.92, 122.94], [-204.93, 122.97], [-205.18, 142.82], [-205.18, 142.84]], "holes": [], "h": 6.2, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -590, "poly": [[-207.5, 161.86], [-207.5, 161.89], [-207.5, 177.57], [-207.5, 177.61], [-207.47, 177.61], [-150.56, 181.17], [-150.47, 181.17], [-139.46, 180.28], [-139.43, 180.28], [-139.43, 180.25], [-138.14, 162.19], [-138.14, 162.16], [-138.17, 162.16], [-147.13, 161.86], [-147.16, 161.86], [-147.17, 161.89], [-147.17, 163.45], [-147.17, 163.58], [-147.19, 163.71], [-147.22, 163.83], [-147.27, 163.95], [-147.32, 164.07], [-147.39, 164.18], [-147.47, 164.28], [-147.56, 164.37], [-147.65, 164.46], [-147.76, 164.53], [-147.87, 164.6], [-149.22, 165.29], [-149.33, 165.34], [-149.44, 165.38], [-149.55, 165.41], [-149.66, 165.43], [-149.78, 165.43], [-159.47, 165.72], [-159.62, 165.72], [-183.88, 163.7], [-184.0, 163.68], [-184.12, 163.65], [-184.24, 163.62], [-184.36, 163.56], [-184.47, 163.5], [-184.57, 163.43], [-184.66, 163.35], [-184.75, 163.26], [-184.83, 163.16], [-184.89, 163.06], [-186.09, 161.0], [-186.1, 160.97], [-186.13, 160.97], [-190.86, 160.45], [-190.98, 160.43], [-191.1, 160.4], [-191.22, 160.36], [-191.33, 160.31], [-191.43, 160.24], [-191.53, 160.17], [-191.62, 160.09], [-191.7, 160.01], [-191.78, 159.91], [-191.84, 159.81], [-193.05, 157.73], [-193.06, 157.7], [-193.1, 157.7], [-200.77, 157.7], [-200.8, 157.7], [-200.8, 157.73], [-200.98, 160.65], [-201.0, 160.78], [-201.02, 160.91], [-201.06, 161.03], [-201.12, 161.15], [-201.18, 161.26], [-201.26, 161.37], [-201.34, 161.46], [-201.44, 161.55], [-201.54, 161.63], [-201.65, 161.7], [-201.77, 161.76], [-201.89, 161.8], [-202.02, 161.83], [-202.15, 161.85], [-202.28, 161.86], [-207.47, 161.86], [-207.5, 161.86]], "holes": [], "h": 11.8, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}, {"id": -689, "poly": [[-210.6, 202.56], [-210.6, 202.59], [-209.83, 214.12], [-209.82, 214.15], [-209.79, 214.15], [-166.02, 217.41], [-165.95, 217.42], [-149.52, 216.82], [-149.49, 216.82], [-149.48, 216.79], [-148.2, 202.3], [-148.2, 202.27], [-148.23, 202.26], [-159.51, 199.6], [-159.54, 199.59], [-159.58, 199.59], [-166.21, 199.59], [-166.25, 199.59], [-166.27, 199.61], [-168.41, 201.41], [-168.52, 201.48], [-168.63, 201.55], [-168.74, 201.61], [-168.86, 201.65], [-168.98, 201.68], [-169.11, 201.7], [-169.24, 201.71], [-169.37, 201.71], [-169.49, 201.69], [-169.62, 201.66], [-169.74, 201.61], [-169.86, 201.56], [-175.24, 198.72], [-175.27, 198.7], [-175.3, 198.7], [-186.59, 198.7], [-186.62, 198.7], [-186.63, 198.73], [-187.1, 200.18], [-187.15, 200.3], [-187.2, 200.41], [-187.27, 200.52], [-187.34, 200.62], [-187.43, 200.71], [-187.52, 200.79], [-187.62, 200.87], [-187.73, 200.93], [-187.84, 200.98], [-187.96, 201.02], [-188.08, 201.05], [-188.21, 201.07], [-188.33, 201.08], [-188.77, 201.08], [-188.89, 201.07], [-189.0, 201.06], [-189.12, 201.03], [-189.23, 200.99], [-189.34, 200.94], [-189.44, 200.89], [-189.54, 200.82], [-196.39, 195.75], [-196.42, 195.73], [-196.45, 195.73], [-199.18, 195.52], [-199.31, 195.5], [-199.44, 195.47], [-199.56, 195.43], [-199.68, 195.37], [-199.79, 195.31], [-199.9, 195.23], [-199.99, 195.14], [-200.08, 195.05], [-200.16, 194.94], [-200.23, 194.83], [-200.28, 194.71], [-200.32, 194.59], [-200.35, 194.46], [-200.37, 194.33], [-200.54, 192.2], [-200.54, 192.17], [-200.57, 192.16], [-206.44, 192.16], [-206.47, 192.17], [-206.47, 192.2], [-206.71, 200.22], [-206.72, 200.35], [-206.74, 200.47], [-206.77, 200.59], [-206.82, 200.71], [-206.88, 200.82], [-206.94, 200.93], [-207.02, 201.03], [-207.11, 201.12], [-207.21, 201.2], [-207.31, 201.27], [-207.42, 201.34], [-207.53, 201.39], [-210.57, 202.55], [-210.6, 202.56]], "holes": [], "h": 11.8, "min_h": 0.0, "levels": 1, "roof": "flat", "roof_h": 0.0, "wallColor": null, "roofColor": null, "type": "apartments"}], "roads": [], "water": [], "parks": [], "trees": [], "counts": {"name": "Wensan3D osm2threejs probe", "theme": "Editorial Paper", "bbox": [120.1011192, 30.2762556, 120.1100934, 30.2805553], "building_count": 48, "road_count": 0, "total_road_km": 0.0, "waterbody_count": 0, "park_count": 0, "tree_count": 0}};
+const THEME = SCENE_DATA.theme;
+
+// Local frame: +X east, +Y up, -Z north (same as the GLB/OBJ exports).
+// 1. Initialize Three.js Scene, Camera & Renderer
+const canvas = document.getElementById("webgl-canvas");
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(THEME.backgroundColor);
+scene.fog = new THREE.FogExp2(THEME.fogColor, THEME.fogDensity);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 10000);
+camera.position.set(0, 350, 450);
+
+const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.maxPolarAngle = Math.PI / 2 - 0.02; // Prevent going below ground
+
+// 2. Lighting & Sun
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
+scene.add(ambientLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff5e6, 1.2);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 2048;
+sunLight.shadow.mapSize.height = 2048;
+sunLight.shadow.camera.near = 10;
+sunLight.shadow.camera.far = 2500;
+const d = 500;
+sunLight.shadow.camera.left = -d;
+sunLight.shadow.camera.right = d;
+sunLight.shadow.camera.top = d;
+sunLight.shadow.camera.bottom = -d;
+sunLight.shadow.bias = -0.0005;
+scene.add(sunLight);
+
+function updateSun(altDeg, azDeg) {
+  const phi = (90 - altDeg) * (Math.PI / 180);
+  const theta = azDeg * (Math.PI / 180);
+  const r = 800;
+  sunLight.position.set(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta));
+}
+updateSun(45, 135);
+
+// 3. Materials
+const wallMat = new THREE.MeshStandardMaterial({ color: THEME.buildingWallColor, roughness: 0.7, metalness: 0.1 });
+const roofMat = new THREE.MeshStandardMaterial({ color: THEME.buildingRoofColor, roughness: 0.6, metalness: 0.15 });
+const roadMat = new THREE.MeshStandardMaterial({ color: THEME.roadColor, roughness: 0.85, metalness: 0.05 });
+const parkMat = new THREE.MeshStandardMaterial({ color: THEME.parkColor, roughness: 0.9, metalness: 0.0 });
+const waterMat = new THREE.MeshStandardMaterial({ color: THEME.waterColor, roughness: 0.1, metalness: 0.8, transparent: true, opacity: 0.85 });
+const islandMat = new THREE.MeshStandardMaterial({ color: THEME.islandColor, roughness: 0.8 });
+
+// 4. Ground Island Platform
+const islandGeo = new THREE.CylinderGeometry(600, 610, 8, 64);
+const islandMesh = new THREE.Mesh(islandGeo, islandMat);
+islandMesh.position.y = -4;
+islandMesh.receiveShadow = true;
+scene.add(islandMesh);
+
+// 5. Build Parks & Greenery
+SCENE_DATA.parks.forEach(p => {
+  if (p.poly.length < 3) return;
+  const shape = new THREE.Shape();
+  shape.moveTo(p.poly[0][0], p.poly[0][1]);
+  for (let i = 1; i < p.poly.length; i++) {
+    shape.lineTo(p.poly[i][0], p.poly[i][1]);
+  }
+  const geo = new THREE.ShapeGeometry(shape);
+  const mesh = new THREE.Mesh(geo, parkMat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.2;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+});
+
+// 6. Build Waterbodies
+SCENE_DATA.water.forEach(w => {
+  if (w.poly.length < 3) return;
+  const shape = new THREE.Shape();
+  shape.moveTo(w.poly[0][0], w.poly[0][1]);
+  for (let i = 1; i < w.poly.length; i++) {
+    shape.lineTo(w.poly[i][0], w.poly[i][1]);
+  }
+  const geo = new THREE.ShapeGeometry(shape);
+  const mesh = new THREE.Mesh(geo, waterMat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.1;
+  scene.add(mesh);
+});
+
+// 7. Build Roads
+SCENE_DATA.roads.forEach(r => {
+  if (r.line.length < 2) return;
+  const curvePts = r.line.map(pt => new THREE.Vector3(pt[0], 0.3, -pt[1]));
+  const curve = new THREE.CatmullRomCurve3(curvePts);
+  const tubeGeo = new THREE.TubeGeometry(curve, r.line.length * 2, r.width / 2.0, 4, false);
+  const mesh = new THREE.Mesh(tubeGeo, roadMat);
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+});
+
+// 8. Build Buildings (Extrusions & Roofs)
+SCENE_DATA.buildings.forEach(b => {
+  if (b.poly.length < 3) return;
+  const shape = new THREE.Shape();
+  shape.moveTo(b.poly[0][0], b.poly[0][1]);
+  for (let i = 1; i < b.poly.length; i++) {
+    shape.lineTo(b.poly[i][0], b.poly[i][1]);
+  }
+  (b.holes || []).forEach(h => {
+    if (h.length < 3) return;
+    const hole = new THREE.Path();
+    hole.moveTo(h[0][0], h[0][1]);
+    for (let i = 1; i < h.length; i++) hole.lineTo(h[i][0], h[i][1]);
+    shape.holes.push(hole);
+  });
+
+  const extrudeSettings = {
+    depth: b.h,
+    bevelEnabled: false
+  };
+
+  const geo = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+  const mat = b.wallColor ? new THREE.MeshStandardMaterial({ color: b.wallColor, roughness: 0.7 }) : wallMat;
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = b.min_h;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+
+  // Roof cap if roof color exists or gabled
+  if (b.roof !== "flat" || b.roofColor) {
+    const roofCapGeo = new THREE.ShapeGeometry(shape);
+    const rMat = b.roofColor ? new THREE.MeshStandardMaterial({ color: b.roofColor, roughness: 0.5 }) : roofMat;
+    const roofMesh = new THREE.Mesh(roofCapGeo, rMat);
+    roofMesh.rotation.x = -Math.PI / 2;
+    roofMesh.position.y = b.h + b.min_h + 0.05;
+    roofMesh.castShadow = true;
+    scene.add(roofMesh);
+  }
+});
+
+// 9. Build Trees (Instanced Foliage)
+if (SCENE_DATA.trees.length > 0) {
+  const trunkGeo = new THREE.CylinderGeometry(0.3, 0.5, 3, 6);
+  const leavesGeo = new THREE.ConeGeometry(2.2, 5, 6);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: "#5c4033", roughness: 0.9 });
+  const leavesMat = new THREE.MeshStandardMaterial({ color: "#2d6a4f", roughness: 0.8 });
+
+  SCENE_DATA.trees.forEach(t => {
+    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+    trunk.position.set(t.x, 1.5, -t.y);
+    trunk.castShadow = true;
+    scene.add(trunk);
+
+    const leaves = new THREE.Mesh(leavesGeo, leavesMat);
+    leaves.position.set(t.x, 4.5, -t.y);
+    leaves.castShadow = true;
+    scene.add(leaves);
+  });
+}
+
+// 10. Animation Loop
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+// 11. Window Resize
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// 12. UI Event Listeners
+document.getElementById("sunAltitude").addEventListener("input", (e) => {
+  updateSun(parseFloat(e.target.value), parseFloat(document.getElementById("sunAzimuth").value));
+});
+document.getElementById("sunAzimuth").addEventListener("input", (e) => {
+  updateSun(parseFloat(document.getElementById("sunAltitude").value), parseFloat(e.target.value));
+});
+document.getElementById("resetCamBtn").addEventListener("click", () => {
+  camera.position.set(0, 350, 450);
+  controls.target.set(0, 0, 0);
+});
+</script>
+</body>
+</html>

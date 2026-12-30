@@ -105,7 +105,14 @@ pnpm run build
 pnpm run test:frontend
 ```
 
-`pnpm run test:frontend` 会自己启动隔离的生产预览和临时审核文件，不会污染 `data/review/cmab_review_decisions.json`。当前测试为15项 Python 测试（版本指纹、CMAB 缓存失效、路线几何门禁、AOI 归档、道路宽度、树木 AOI、拒绝过期 enriched、身份核对补充轮廓等）+ Node 复核 API 测试（持久化、三种决定、无效 CMAB ID、重复写入、20路并发、损坏 JSON、schema 和历史版本隔离）+ 前端构建 + Chromium 浏览器测试（实际点击确认/排除/待定、读取 API、刷新页面后验证持久化结果，并预置一条旧 CMAB ID 决定确认不会被当成本次决定）。GitHub Actions 工作流位于 `.github/workflows/ci.yml`，在 `main` push/PR 上执行 Python 3.12 pytest、复核 API 测试、pnpm 构建和浏览器测试，并上传 JUnit 与查看器截图作为独立验证证据（`numpy==2.5.5` 要求 Python ≥ 3.12）。
+`pnpm run test:frontend` 会自己启动隔离的生产预览和临时审核文件，不会污染 `data/review/cmab_review_decisions.json`。当前测试为18项 Python 测试（版本指纹、CMAB 缓存失效、路线几何门禁、AOI 归档、道路宽度、树木 AOI、拒绝过期 enriched、身份核对补充轮廓、osm2threejs 高度隔离与 GLB 转换等）+ Node 复核 API 测试（持久化、三种决定、无效 CMAB ID、重复写入、20路并发、损坏 JSON、schema 和历史版本隔离）+ 前端构建 + Chromium 浏览器测试（实际点击确认/排除/待定、读取 API、刷新页面后验证持久化结果，并预置一条旧 CMAB ID 决定确认不会被当成本次决定）。GitHub Actions 工作流位于 `.github/workflows/ci.yml`，在 `main` push/PR 上执行 Python 3.12 pytest、复核 API 测试、pnpm 构建和浏览器测试，并上传 JUnit 与查看器截图作为独立验证证据（`numpy==2.5.5` 要求 Python ≥ 3.12）。
+
+## 开源项目借鉴与边界
+
+- **YusufEminoglu/osm2threejs 0.13.0（MIT）**：以固定依赖和独立适配器引入，不替换 AOI/CMAB/溯源管线。运行 `.\.venv\Scripts\python.exe -m pipeline.run_pipeline osm2threejs-experiment` 可验证现有建筑转换。当前46栋有明确高度的建筑映射为48个上游建筑部件（1个OSM multipolygon拆为3部分），59栋未知高度默认全部排除，高度48/48精确一致、零默认层数混入；同时输出独立 HTML、3D GeoJSON、GLB 和审计报告到 `reports/osm2threejs_experiment/`。未知建筑只有在显式预览模式下才会按25 m占位并写入 `visualization_only_preview_not_real`，不会进入正式输出。
+- **lw76p/city-diorama-3d-twin（MIT）**：只借鉴渲染思路并独立实现。主查看器现使用 `MeshStandardMaterial` 墙体/屋顶双材质、ACES 色调映射、PCF 软阴影、日光/半球光与渐变天空 shader；真实树木点使用树干与三球团簇树冠的 `InstancedMesh`。没有引入该项目的随机楼层、补造建筑或随机树木；当前真实树点为0，因此场景中仍为0棵树。
+- **StrandedKitty/streets-gl（MIT）**：仅作为 PBR、阴影、大气层次的画质目标，不移植其 WebGL2 自定义渲染器或外部地形瓦片。**OctreeCity（MIT）**留待高度/树木数据更完整后作为独立日照、天空可视因子分析模块。`haude/osm2threejs` 为归档旧版，不采用。
+- 许可与核查记录见 [OPEN_SOURCE_REVIEW.md](docs/OPEN_SOURCE_REVIEW.md)。代码许可证不改变数据许可：OSM 仍为 ODbL，CMAB 仍为 CC BY 4.0；osm2threejs 适配器只离线调用 `from_geojson`，不额外联网抓取数据。
 
 ## Three.js 验证页
 

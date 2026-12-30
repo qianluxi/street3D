@@ -12,25 +12,72 @@ type ScenePayload = {
 };
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setClearColor("#dce7e5");
+renderer.setClearColor("#cbdadf");
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog("#dce7e5", 900, 3000);
+scene.fog = new THREE.Fog("#cbdadf", 1100, 3600);
 const camera = new THREE.PerspectiveCamera(48, 1, 0.15, 6000);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.495;
-scene.add(new THREE.HemisphereLight("#f5f1df", "#63736b", 2.1));
-const sun = new THREE.DirectionalLight("#fff4d7", 2.0);
-sun.position.set(-500, 900, 350);
+scene.add(new THREE.HemisphereLight("#f7f4e8", "#52655e", 1.75));
+const sun = new THREE.DirectionalLight("#fff3d9", 2.7);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.00035;
+sun.shadow.normalBias = 0.035;
 scene.add(sun);
+scene.add(sun.target);
+
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(5200, 32, 18),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      topColor: { value: new THREE.Color("#6f9dbb") },
+      horizonColor: { value: new THREE.Color("#dce8e5") },
+      lowerColor: { value: new THREE.Color("#c8d2cc") },
+    },
+    vertexShader: `
+      varying float vHeight;
+      void main() {
+        vHeight = normalize(position).y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 topColor;
+      uniform vec3 horizonColor;
+      uniform vec3 lowerColor;
+      varying float vHeight;
+      void main() {
+        float h = clamp(vHeight, -1.0, 1.0);
+        vec3 color = h >= 0.0
+          ? mix(horizonColor, topColor, pow(h, 0.62))
+          : mix(horizonColor, lowerColor, pow(-h, 0.5));
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `,
+  }),
+);
+sky.frustumCulled = false;
+sky.renderOrder = -100;
+scene.add(sky);
 
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2),
-  new THREE.MeshLambertMaterial({ color: "#c7d2c7" }),
+  new THREE.MeshStandardMaterial({ color: "#becbc0", roughness: 0.97, metalness: 0.0 }),
 );
 ground.position.y = -0.05;
+ground.receiveShadow = true;
 scene.add(ground);
 
 const groups: Record<string, THREE.Group> = {};
@@ -40,12 +87,18 @@ for (const name of ["buildings", "roads", "green_areas", "trees", "tree_rows", "
   scene.add(groups[name]);
 }
 
+function facadePair(wallColor: string, roofColor: string) {
+  return {
+    wall: new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.84, metalness: 0.02 }),
+    roof: new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.93, metalness: 0.01 }),
+  };
+}
 const buildingMaterials = {
-  source_height: new THREE.MeshLambertMaterial({ color: "#c6a878" }),
-  authorized_source: new THREE.MeshLambertMaterial({ color: "#c6a878" }),
-  CMAB: new THREE.MeshLambertMaterial({ color: "#bd6e56" }),
-  estimated_from_floors: new THREE.MeshLambertMaterial({ color: "#6590a2" }),
-  unknown: new THREE.MeshLambertMaterial({ color: "#a7a7a2" }),
+  source_height: facadePair("#c6a878", "#a58d65"),
+  authorized_source: facadePair("#c6a878", "#a58d65"),
+  CMAB: facadePair("#bd6e56", "#8d5141"),
+  estimated_from_floors: facadePair("#6590a2", "#4b7180"),
+  unknown: facadePair("#a7a7a2", "#828783"),
 };
 const hitMeshes: THREE.Mesh[] = [];
 let sceneData: ScenePayload;
@@ -82,13 +135,15 @@ function addBuildings(features: SceneFeature[]): void {
   for (const feature of features) {
     const props = feature.properties;
     const height = Number(props.display_height_m || 9);
-    const material = buildingMaterials[(props.height_source as keyof typeof buildingMaterials) || "unknown"] ?? buildingMaterials.unknown;
+    const materialSet = buildingMaterials[(props.height_source as keyof typeof buildingMaterials) || "unknown"] ?? buildingMaterials.unknown;
     for (const rings of polygonParts(feature.geometry)) {
       const shape = shapeFromRings(rings);
       if (!shape) continue;
       const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, steps: 1 });
       geometry.rotateX(-Math.PI / 2);
-      const mesh = new THREE.Mesh(geometry, material);
+      const mesh = new THREE.Mesh(geometry, [materialSet.roof, materialSet.wall]);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       mesh.userData.feature = props;
       groups.buildings.add(mesh);
       hitMeshes.push(mesh);
@@ -140,12 +195,19 @@ function addRibbons(features: SceneFeature[], group: THREE.Group, defaultWidth: 
   if (geometries.length) {
     const merged = mergeGeometries(geometries, false);
     geometries.forEach((g) => g.dispose());
-    if (merged) group.add(new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    if (merged) {
+      const material = fixedColor
+        ? new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })
+        : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(merged, material);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
   }
 }
 
 function addGreen(features: SceneFeature[]): void {
-  const material = new THREE.MeshLambertMaterial({ color: "#78a36a", side: THREE.DoubleSide });
+  const material = new THREE.MeshStandardMaterial({ color: "#78a36a", roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide });
   for (const feature of features) {
     for (const rings of polygonParts(feature.geometry)) {
       const shape = shapeFromRings(rings);
@@ -153,6 +215,7 @@ function addGreen(features: SceneFeature[]): void {
       const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.y = 0.03;
+      mesh.receiveShadow = true;
       groups.green_areas.add(mesh);
     }
   }
@@ -160,17 +223,48 @@ function addGreen(features: SceneFeature[]): void {
 
 function addTrees(features: SceneFeature[], rows: SceneFeature[]): void {
   if (features.length) {
-    const geom = new THREE.ConeGeometry(0.8, 3.0, 7);
-    geom.translate(0, 1.5, 0);
-    const instances = new THREE.InstancedMesh(geom, new THREE.MeshLambertMaterial({ color: "#315f42" }), features.length);
-    const matrix = new THREE.Matrix4();
+    // Only real OSM tree points enter this layer. Clustered multi-lobe geometry is a
+    // rendering improvement for future data; no trees are generated in empty locations.
+    const trunkGeometry = new THREE.CylinderGeometry(0.22, 0.34, 3.0, 7);
+    trunkGeometry.translate(0, 1.5, 0);
+    const lobeA = new THREE.IcosahedronGeometry(1.9, 1);
+    lobeA.translate(0, 4.65, 0);
+    const lobeB = new THREE.IcosahedronGeometry(1.4, 1);
+    lobeB.translate(1.2, 4.2, 0.65);
+    const lobeC = new THREE.IcosahedronGeometry(1.3, 1);
+    lobeC.translate(-1.05, 4.35, -0.6);
+    const canopyGeometry = mergeGeometries([lobeA, lobeB, lobeC], false)!;
+    lobeA.dispose();
+    lobeB.dispose();
+    lobeC.dispose();
+    const trunkMaterial = new THREE.MeshStandardMaterial({ color: "#59483a", roughness: 0.96, metalness: 0.0 });
+    const canopyMaterial = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.91, metalness: 0.0 });
+    const trunks = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, features.length);
+    const canopies = new THREE.InstancedMesh(canopyGeometry, canopyMaterial, features.length);
+    trunks.castShadow = true;
+    trunks.receiveShadow = true;
+    canopies.castShadow = true;
+    canopies.receiveShadow = true;
+    const palette = ["#3f683f", "#4f7647", "#5c814f", "#426846", "#678a58"].map((color) => new THREE.Color(color));
+    const dummy = new THREE.Object3D();
     features.forEach((feature, i) => {
       const [east, north] = feature.geometry.coordinates as number[];
-      matrix.makeTranslation(east, 0, -north);
-      instances.setMatrixAt(i, matrix);
+      const height = Number(feature.properties.height_m) > 0 ? Number(feature.properties.height_m) : 6.0;
+      const crown = Number(feature.properties.crown_diameter_m) > 0 ? Number(feature.properties.crown_diameter_m) : height * 0.8;
+      const verticalScale = height / 6.4;
+      const crownScale = Math.max(0.55, crown / 4.8);
+      dummy.position.set(east, 0, -north);
+      dummy.rotation.set(0, (i * 2.399963) % (Math.PI * 2), 0);
+      dummy.scale.set(crownScale, verticalScale, crownScale);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+      canopies.setMatrixAt(i, dummy.matrix);
+      canopies.setColorAt(i, palette[i % palette.length]);
     });
-    instances.instanceMatrix.needsUpdate = true;
-    groups.trees.add(instances);
+    trunks.instanceMatrix.needsUpdate = true;
+    canopies.instanceMatrix.needsUpdate = true;
+    if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
+    groups.trees.add(trunks, canopies);
   }
   const linePoints: number[] = [];
   for (const row of rows) {
@@ -197,6 +291,23 @@ function addAoi(features: SceneFeature[]): void {
     mesh.position.y = 0.02;
     groups.aoi.add(mesh);
   }
+}
+
+function configureSunForSceneBounds(): void {
+  const center = bounds.getCenter(new THREE.Vector3());
+  const size = bounds.getSize(new THREE.Vector3());
+  const radius = Math.max(size.x, size.z, 260);
+  sun.target.position.set(center.x, 0, center.z);
+  sun.position.set(center.x - radius * 0.58, Math.max(180, radius * 0.95), center.z + radius * 0.55);
+  sun.target.updateMatrixWorld();
+  const shadowDistance = Math.max(220, radius * 1.45);
+  sun.shadow.camera.left = -shadowDistance;
+  sun.shadow.camera.right = shadowDistance;
+  sun.shadow.camera.top = shadowDistance;
+  sun.shadow.camera.bottom = -shadowDistance;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = Math.max(1400, radius * 4.5 + 300);
+  sun.shadow.camera.updateProjectionMatrix();
 }
 
 const reviewObjects = new Map<string, THREE.Group>();
@@ -554,6 +665,7 @@ addEventListener("resize", resize);
 function animate(): void {
   requestAnimationFrame(animate);
   controls.update();
+  sky.position.copy(camera.position);
   renderer.render(scene, camera);
 }
 
@@ -565,6 +677,8 @@ async function boot(): Promise<void> {
   addTrees(sceneData.layers.trees, sceneData.layers.tree_rows);
   addRibbons(sceneData.layers.route_centerline, groups.route_centerline, 5, "#d65d3a");
   addAoi(sceneData.layers.aoi);
+  configureSunForSceneBounds();
+  sky.position.copy(camera.position);
   reviewCandidates = sceneData.layers.review_candidates ?? [];
   addReviewCandidates(reviewCandidates);
   await loadReviewDecisions();
@@ -582,6 +696,15 @@ async function boot(): Promise<void> {
     groups,
     buildingCount: sceneData.layers.buildings.length,
     buildingMeshCount: hitMeshes.length,
+    treeInstanceCount: sceneData.layers.trees.length,
+    renderInfo: {
+      shadows: renderer.shadowMap.enabled,
+      shadowType: renderer.shadowMap.type,
+      toneMapping: renderer.toneMapping,
+      facadeMaterial: "MeshStandardMaterial",
+      skyShader: true,
+      clusteredTreeCanopy: true,
+    },
     reviewCandidateCount: reviewCandidates.length,
     reviewState() {
       const candidate = reviewCandidateProps();

@@ -12,6 +12,7 @@ dependencies = [
   "PyYAML>=6.0",
   "pydantic>=2.0",
   "overturemaps>=0.20",
+  "osm2threejs==0.13.0",
   "pytest>=8.0",
 ]
 

@@ -7,5 +7,6 @@
   - License: CC-BY-4.0 — https://creativecommons.org/licenses/by/4.0/
   - Changes: spatially filtered to the Wensan corridor; ML-estimated heights joined to OpenStreetMap footprints as confidence-B, unverified estimates; identity-reviewed CMAB-only footprints added for OSM gaps as supplemental buildings with explicit provenance (identity review is not measurement). Source CMAB geometries are not shifted on disk.
 - Baidu Maps — optional map display/reference only; no map tiles or geometry are extracted by this pipeline.
+- osm2threejs 0.13.0 — MIT — https://github.com/YusufEminoglu/osm2threejs — optional experimental building-to-GLB/HTML adapter; the authoritative geometry and provenance pipeline remains Wensan3D.
 
 This project does not bundle Google Street View or other restricted map imagery as geometry.
