@@ -115,12 +115,12 @@
             <button id="review-prev" type="button">上一栋</button>
             <button id="review-next" type="button">下一栋</button>
             <button id="review-locate" type="button">定位轮廓</button>
-            <button id="review-accept" class="accept" type="button">接受候选高度</button>
-            <button id="review-reject" class="reject" type="button">拒绝候选</button>
+            <button id="review-accept" class="accept" type="button">确认匹配关系</button>
+            <button id="review-reject" class="reject" type="button">排除该候选</button>
             <button id="review-pending" type="button">继续待定</button>
           </div>
           <div id="review-status" role="status"></div>
-          <p class="hint">复核结果仅写入 <code>data/review/cmab_review_decisions.json</code>，不会修改原始高度或自动回填 <code>height_m</code>。</p>
+          <p class="hint"><strong>“确认匹配关系”只表示该 OSM 建筑与当前 CMAB 候选对应，不代表认可实测高度。</strong> 复核结果仅写入 <code>data/review/cmab_review_decisions.json</code>，不会修改原始高度或自动回填 <code>height_m</code>；记录绑定当前 AOI 版本、OSM feature ID 和 CMAB ID。</p>
         </aside>
       </main>
       <footer>

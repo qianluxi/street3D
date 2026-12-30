@@ -1,7 +1,7 @@
 {
   "project": "Wensan3D",
   "stage": "P1",
-  "generated_at": "2026-12-30T13:51:41+00:00",
+  "generated_at": "2026-12-30T14:26:23+00:00",
   "status": "warning",
   "buildings_layer": "buildings_enriched",
   "route": {
@@ -23,14 +23,14 @@
       "base_buildings_sha256": "5826b89152db335cc9fdbec800f7b21656b9c99483650fcb84dbb2f02a422c02",
       "cmab_subset_sha256": "640e22d448e52ab17d1cce64c4f9d018499b5461e1eb80d77d4c69ef6d0d642e",
       "aoi_sha256": "8df339c3524975364b7175d671960b6a52bb282f03a1a93dc1ec681f70d5165e",
-      "enriched_sha256": "0420826202019adf14c5a00074c04e32234efa774dd1feca0c413061f5742ff3",
-      "generated_at": "2026-12-30T13:51:40+00:00"
+      "enriched_sha256": "a1392923e61fc9f03065de75bc553e5ce4ecd13e0557d1365c55717a9dea3a73",
+      "generated_at": "2026-12-30T14:23:25+00:00"
     }
   },
   "counts": {
     "buildings": 105,
     "osm_buildings": 99,
-    "supplemental_cmab_buildings": 6,
+    "identity_reviewed_supplemental_buildings": 6,
     "roads": 28,
     "target_road_segments": 7,
     "green_areas": 2,
@@ -50,7 +50,7 @@
     "unknown": 59,
     "known_ratio": 0.4381,
     "cmab_auto_accept": 39,
-    "cmab_supplemental_osm_missing": 6,
+    "cmab_identity_reviewed_supplements": 6,
     "cmab_manual_review": 47,
     "cmab_conflicts": 0,
     "cmab_height_confidence_B": 44,
@@ -74,7 +74,7 @@
       "auto_accepted": 39,
       "manual_review": 47,
       "unmatched_osm": 13,
-      "supplemental_cmab_footprints_added": 6,
+      "identity_reviewed_supplemental_footprints_added": 6,
       "enriched_output_buildings": 105,
       "conflicts": 0,
       "auto_conflicts": 0,
@@ -228,7 +228,7 @@
         "review_recommendation": "manual_spot_check_near_auto_threshold"
       }
     ],
-    "supplemental_buildings": [
+    "identity_reviewed_supplemental_buildings": [
       {
         "feature_id": "cmab_supplement_29111_29114",
         "name": "金都新城23幢",

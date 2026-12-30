@@ -8,6 +8,7 @@ type SceneFeature = { id: string; properties: Record<string, any>; geometry: Loc
 type ScenePayload = {
   layers: Record<string, SceneFeature[]>;
   report: Record<string, any>;
+  aoi_version_id?: string;
 };
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
@@ -391,9 +392,31 @@ let reviewCandidates: SceneFeature[] = [];
 let reviewDecisions: Record<string, Record<string, any>> = {};
 let reviewIndex = 0;
 let reviewOpen = false;
+let reviewLoadError = "";
 
 function reviewCandidateProps(): Record<string, any> | null {
   return reviewCandidates[reviewIndex]?.properties ?? null;
+}
+
+function currentReviewAoiVersion(): string {
+  return String(sceneData.aoi_version_id ?? sceneData.report?.route?.aoi_version_id ?? "");
+}
+
+function reviewDecisionKey(candidate: Record<string, any>): string {
+  return `${currentReviewAoiVersion()}::${String(candidate.osm_feature_id ?? "")}::${String(candidate.cmab_id ?? "")}`;
+}
+
+function reviewDecisionFor(candidate: Record<string, any>): Record<string, any> | null {
+  const aoi = currentReviewAoiVersion();
+  const key = reviewDecisionKey(candidate);
+  const stored = reviewDecisions[key];
+  if (
+    !stored
+    || stored.aoi_version_id !== aoi
+    || stored.osm_feature_id !== String(candidate.osm_feature_id ?? "")
+    || stored.cmab_id !== String(candidate.cmab_id ?? "")
+  ) return null;
+  return stored;
 }
 
 function updateReviewPanel(): void {
@@ -404,26 +427,36 @@ function updateReviewPanel(): void {
     return;
   }
   const osmFeatureId = String(candidate.osm_feature_id ?? "");
+  const aoiVersionId = currentReviewAoiVersion();
   const osm = sceneData.layers.buildings.find((feature) => feature.properties.feature_id === osmFeatureId)?.properties ?? {};
-  const decision = reviewDecisions[osmFeatureId]?.decision ?? "pending";
-  const decisionLabel: Record<string, string> = { pending: "待定", accepted: "已接受候选高度", rejected: "已拒绝候选" };
+  const stored = reviewDecisionFor(candidate);
+  const decision = stored?.decision ?? "pending";
+  const decisionLabel: Record<string, string> = {
+    pending: "待定",
+    accepted: "已确认匹配关系（未回填高度）",
+    rejected: "已排除该候选",
+  };
   const counts = { accepted: 0, rejected: 0, pending: 0 };
+  let currentDecisionCount = 0;
   for (const item of reviewCandidates) {
-    const key = String(item.properties.osm_feature_id ?? "");
-    const state = reviewDecisions[key]?.decision ?? "pending";
+    const storedDecision = reviewDecisionFor(item.properties);
+    if (storedDecision) currentDecisionCount += 1;
+    const state = storedDecision?.decision ?? "pending";
     counts[(state in counts ? state : "pending") as keyof typeof counts] += 1;
   }
-  reviewProgress.textContent = `${reviewIndex + 1} / ${reviewCandidates.length} · 已接受 ${counts.accepted} · 已拒绝 ${counts.rejected} · 待定 ${counts.pending}`;
+  const staleCount = Object.keys(reviewDecisions).length - currentDecisionCount;
+  reviewProgress.textContent = `${reviewIndex + 1} / ${reviewCandidates.length} · 已确认 ${counts.accepted} · 已排除 ${counts.rejected} · 待定 ${counts.pending}${staleCount > 0 ? ` · 历史版本记录 ${staleCount}` : ""}`;
   reviewDetails.textContent = [
     `OSM 建筑: ${osm.name ?? osmFeatureId}`,
     `OSM feature: ${osmFeatureId}`,
+    `AOI 版本: ${aoiVersionId}`,
     `当前高度: ${osm.height_m ?? "未知"} m（${osm.height_source ?? "unknown"}）`,
     `CMAB 候选: ${candidate.cmab_id} · ${Number(candidate.candidate_height_m).toFixed(2)} m`,
     `匹配指标: IoU ${candidate.iou} · 质心距 ${candidate.centre_distance_m} m · 面积比 ${candidate.area_ratio_osm_over_cmab}`,
     `配准平移: dx ${candidate.registration_dx_m} m · dy ${candidate.registration_dy_m} m`,
     `粉色轮廓: 配准后的 CMAB 候选；当前判定: ${decisionLabel[decision] ?? decision}`,
   ].join("\n");
-  reviewNote.value = String(reviewDecisions[osmFeatureId]?.note ?? "");
+  reviewNote.value = String(stored?.note ?? "");
   for (const [key, object] of reviewObjects) object.visible = reviewOpen && key === osmFeatureId;
   groups.review_candidates.visible = reviewOpen;
 }
@@ -442,13 +475,19 @@ function locateReviewCandidate(): void {
 }
 
 async function loadReviewDecisions(): Promise<void> {
+  reviewLoadError = "";
   try {
     const response = await fetch("/__wensan_review", { cache: "no-store" });
-    if (!response.ok) return;
     const document = await response.json();
+    if (!response.ok || !document.ok) {
+      throw new Error(document.error?.message ?? document.error ?? "review_load_failed");
+    }
     reviewDecisions = document.decisions ?? {};
-  } catch {
+    if (document.document?.decisions) reviewDecisions = document.document.decisions;
+  } catch (error) {
+    reviewLoadError = String(error);
     reviewDecisions = {};
+    reviewStatus.textContent = `复核记录读取失败: ${reviewLoadError}`;
   }
 }
 
@@ -461,6 +500,7 @@ async function recordReviewDecision(decision: "accepted" | "rejected" | "pending
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        aoi_version_id: currentReviewAoiVersion(),
         osm_feature_id: candidate.osm_feature_id,
         cmab_id: candidate.cmab_id,
         decision,
@@ -472,9 +512,10 @@ async function recordReviewDecision(decision: "accepted" | "rejected" | "pending
       }),
     });
     const result = await response.json();
-    if (!response.ok || !result.ok) throw new Error(result.error ?? "save_failed");
+    if (!response.ok || !result.ok) throw new Error(result.error?.message ?? result.error ?? "save_failed");
     reviewDecisions = result.document.decisions ?? {};
-    reviewStatus.textContent = "复核结果已写入独立审核文件；未修改高度数据。";
+    const savedLabel = decision === "accepted" ? "已确认匹配关系" : decision === "rejected" ? "已排除该候选" : "继续待定";
+    reviewStatus.textContent = `${savedLabel}：已写入独立审核文件；未修改或回填 height_m。`;
     if (decision !== "pending" && reviewIndex < reviewCandidates.length - 1) reviewIndex += 1;
     updateReviewPanel();
   } catch (error) {
@@ -543,12 +584,24 @@ async function boot(): Promise<void> {
     buildingMeshCount: hitMeshes.length,
     reviewCandidateCount: reviewCandidates.length,
     reviewState() {
+      const candidate = reviewCandidateProps();
+      const currentDecision = candidate ? reviewDecisionFor(candidate) : null;
+      const currentDecisionCount = reviewCandidates.reduce(
+        (count, item) => count + (reviewDecisionFor(item.properties) ? 1 : 0),
+        0,
+      );
       return {
         open: reviewOpen,
         index: reviewIndex,
         count: reviewCandidates.length,
-        candidate: reviewCandidateProps(),
+        aoiVersionId: currentReviewAoiVersion(),
+        candidate,
+        currentDecisionKey: candidate ? reviewDecisionKey(candidate) : null,
+        currentDecision,
         decisionCount: Object.keys(reviewDecisions).length,
+        currentDecisionCount,
+        staleDecisionCount: Object.keys(reviewDecisions).length - currentDecisionCount,
+        loadError: reviewLoadError,
       };
     },
     buildingSourceCounts: sceneData.layers.buildings.reduce<Record<string, number>>((counts, feature) => {

@@ -2,8 +2,35 @@
 //   node wensan3d/tests/frontend-smoke.mjs http://127.0.0.1:5425/
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const url = process.argv[2] ?? "http://127.0.0.1:5425/";
+if (process.env.WENSAN_REVIEW_FILE) {
+  const scene = JSON.parse(await readFile(fileURLToPath(new URL("../web/public/data/viewer_scene.json", import.meta.url)), "utf-8"));
+  const candidate = scene.layers.review_candidates[0].properties;
+  const historicalKey = `${scene.aoi_version_id}::${candidate.osm_feature_id}::historical-cmab-id`;
+  const seeded = {
+    schema_version: 2,
+    updated_at: "2026-01-01T00:00:00.000Z",
+    decisions: {
+      [historicalKey]: {
+        aoi_version_id: scene.aoi_version_id,
+        osm_feature_id: candidate.osm_feature_id,
+        cmab_id: "historical-cmab-id",
+        candidate_height_m: 99,
+        osm_height_m: null,
+        iou: 0.3,
+        centre_distance_m: 20,
+        decision: "accepted",
+        decided_at: "2026-01-01T00:00:00.000Z",
+        note: "historical decision for a different CMAB ID",
+      },
+    },
+  };
+  await mkdir(path.dirname(process.env.WENSAN_REVIEW_FILE), { recursive: true });
+  await writeFile(process.env.WENSAN_REVIEW_FILE, JSON.stringify(seeded), "utf-8");
+}
 const launchOptions = {
   headless: true,
   args: ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=d3d11"],
@@ -34,12 +61,81 @@ const compositeProperty = await page.evaluate(() => window.__wensan3d.cmabProper
 const reviewCount = await page.evaluate(() => window.__wensan3d.reviewCandidateCount);
 await page.locator("#review-mode").click();
 await page.waitForTimeout(100);
-const reviewText = (await page.locator("#review-details").textContent()) ?? "";
-const reviewProgress = (await page.locator("#review-progress").textContent()) ?? "";
-const reviewState = await page.evaluate(() => window.__wensan3d.reviewState());
+const reviewStateInitial = await page.evaluate(() => window.__wensan3d.reviewState());
+const reviewTextInitial = (await page.locator("#review-details").textContent()) ?? "";
+const reviewProgressInitial = (await page.locator("#review-progress").textContent()) ?? "";
+const identity0 = {
+  aoi: reviewStateInitial.aoiVersionId,
+  osm: reviewStateInitial.candidate.osm_feature_id,
+  cmab: reviewStateInitial.candidate.cmab_id,
+  key: reviewStateInitial.currentDecisionKey,
+};
+await page.locator("#review-accept").click();
+await page.waitForFunction(() => window.__wensan3d.reviewState().currentDecisionCount >= 1 && window.__wensan3d.reviewState().index === 1);
+const acceptStatus = (await page.locator("#review-status").textContent()) ?? "";
+const afterAccept = await page.evaluate(() => fetch("/__wensan_review", { cache: "no-store" }).then((response) => response.json()));
+const savedAccepted = afterAccept.document?.decisions?.[identity0.key];
+const identity1 = await page.evaluate(() => {
+  const state = window.__wensan3d.reviewState();
+  return {
+    aoi: state.aoiVersionId,
+    osm: state.candidate.osm_feature_id,
+    cmab: state.candidate.cmab_id,
+    key: state.currentDecisionKey,
+  };
+});
+await page.locator("#review-reject").click();
+await page.waitForFunction(() => window.__wensan3d.reviewState().currentDecisionCount >= 2 && window.__wensan3d.reviewState().index === 2);
+const rejectStatus = (await page.locator("#review-status").textContent()) ?? "";
+const identity2 = await page.evaluate(() => {
+  const state = window.__wensan3d.reviewState();
+  return {
+    aoi: state.aoiVersionId,
+    osm: state.candidate.osm_feature_id,
+    cmab: state.candidate.cmab_id,
+    key: state.currentDecisionKey,
+  };
+});
+await page.locator("#review-pending").click();
+await page.waitForFunction(() => window.__wensan3d.reviewState().currentDecisionCount >= 3);
+const pendingStatus = (await page.locator("#review-status").textContent()) ?? "";
+const beforeReload = await page.evaluate(() => fetch("/__wensan_review", { cache: "no-store" }).then((response) => response.json()));
+await page.reload({ waitUntil: "networkidle" });
+await page.waitForFunction(() => window.__wensan3d?.buildingCount > 0, undefined, { timeout: 20000 });
+await page.locator("#review-mode").click();
+await page.waitForTimeout(100);
+const reviewStateReloaded = await page.evaluate(() => window.__wensan3d.reviewState());
+const reviewTextReloaded = (await page.locator("#review-details").textContent()) ?? "";
+const reviewProgressReloaded = (await page.locator("#review-progress").textContent()) ?? "";
 await page.locator("#review-locate").click();
 await page.waitForTimeout(100);
 await page.locator("#review-mode").click();
+const persistedOk =
+  reviewStateInitial.decisionCount === 1 &&
+  reviewStateInitial.currentDecisionCount === 0 &&
+  reviewStateInitial.staleDecisionCount === 1 &&
+  savedAccepted?.decision === "accepted" &&
+  savedAccepted?.aoi_version_id === identity0.aoi &&
+  savedAccepted?.osm_feature_id === identity0.osm &&
+  savedAccepted?.cmab_id === identity0.cmab &&
+  acceptStatus.includes("已确认匹配关系：已写入") &&
+  rejectStatus.includes("已排除该候选：已写入") &&
+  pendingStatus.includes("继续待定：已写入") &&
+  beforeReload.ok === true &&
+  Object.keys(beforeReload.document.decisions).length === 4 &&
+  beforeReload.document.decisions[identity0.key]?.decision === "accepted" &&
+  beforeReload.document.decisions[identity1.key]?.decision === "rejected" &&
+  beforeReload.document.decisions[identity2.key]?.decision === "pending" &&
+  reviewStateReloaded.decisionCount === 4 &&
+  reviewStateReloaded.currentDecisionCount === 3 &&
+  reviewStateReloaded.staleDecisionCount === 1 &&
+  reviewStateReloaded.currentDecision?.decision === "accepted" &&
+  reviewStateReloaded.currentDecision?.cmab_id === identity0.cmab &&
+  reviewTextReloaded.includes("当前判定: 已确认匹配关系（未回填高度）") &&
+  reviewProgressReloaded.includes("已确认 1") &&
+  reviewProgressReloaded.includes("已排除 1") &&
+  reviewProgressReloaded.includes("待定 45") &&
+  reviewProgressReloaded.includes("历史版本记录 1");
 await page.locator('input[data-layer="roads"]').click();
 await page.locator('button[data-view="street"]').click();
 await page.waitForTimeout(200);
@@ -128,11 +224,7 @@ const ok =
   compositeProperty.includes("凸包近似合成") &&
   compositeProperty.includes("面积加权平均（C级") &&
   reviewCount === report.height.cmab_manual_review &&
-  reviewState.open === true &&
-  reviewState.count === reviewCount &&
-  reviewText.includes("CMAB 候选") &&
-  reviewText.includes("匹配指标: IoU") &&
-  reviewProgress.startsWith(`1 / ${reviewCount}`) &&
+  persistedOk &&
   propertyPanel.includes("Building ID") &&
   (baiduDisabled || baiduState === "loaded") &&
   issues.length === 0;
@@ -142,11 +234,31 @@ console.log(JSON.stringify({
   buildingCounts,
   sourceCounts,
   cmabFromReport: report.height.cmab_ml_estimated,
-  supplementalFromReport: report.height.cmab_supplemental_osm_missing,
+  supplementalFromReport: report.height.cmab_identity_reviewed_supplements,
   reviewCount,
-  reviewProgress,
-  reviewState: { open: reviewState.open, count: reviewState.count, decisionCount: reviewState.decisionCount },
-  reviewText: reviewText.slice(0, 420),
+  reviewProgressInitial,
+  reviewStateInitial: {
+    aoiVersionId: reviewStateInitial.aoiVersionId,
+    decisionCount: reviewStateInitial.decisionCount,
+    currentDecisionCount: reviewStateInitial.currentDecisionCount,
+  },
+  reviewTextInitial: reviewTextInitial.slice(0, 420),
+  reviewPersistence: {
+    persistedOk,
+    acceptStatus,
+    rejectStatus,
+    pendingStatus,
+    savedAccepted,
+    decisionsBeforeReload: Object.keys(beforeReload.document?.decisions ?? {}).length,
+    afterReload: {
+      decisionCount: reviewStateReloaded.decisionCount,
+      currentDecisionCount: reviewStateReloaded.currentDecisionCount,
+      staleDecisionCount: reviewStateReloaded.staleDecisionCount,
+      currentDecision: reviewStateReloaded.currentDecision,
+    },
+    progressAfterReload: reviewProgressReloaded,
+    textAfterReload: reviewTextReloaded.slice(0, 420),
+  },
   baiduDisabled,
   baiduState,
   baiduInitial,

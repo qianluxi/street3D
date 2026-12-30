@@ -224,7 +224,7 @@ def validate() -> dict[str, Any]:
         "counts": {
             "buildings": len(buildings),
             "osm_buildings": len(base_buildings),
-            "supplemental_cmab_buildings": len(supplemental_buildings),
+            "identity_reviewed_supplemental_buildings": len(supplemental_buildings),
             "roads": len(roads),
             "target_road_segments": sum(1 for f in roads if f["properties"].get("is_target_road")),
             "green_areas": len(green),
@@ -244,7 +244,7 @@ def validate() -> dict[str, Any]:
             "unknown": unknown,
             "known_ratio": round((len(buildings) - unknown) / max(1, len(buildings)), 4),
             "cmab_auto_accept": cmab_counts.get("auto_accepted", 0) if building_layer == "buildings_enriched" else 0,
-            "cmab_supplemental_osm_missing": len(supplemental_buildings),
+            "cmab_identity_reviewed_supplements": len(supplemental_buildings),
             "cmab_manual_review": cmab_counts.get("manual_review", 0) if building_layer == "buildings_enriched" else 0,
             "cmab_conflicts": cmab_counts.get("conflicts", 0) if building_layer == "buildings_enriched" else 0,
             "cmab_height_confidence_B": sum(
@@ -279,7 +279,7 @@ def validate() -> dict[str, Any]:
                 "control_point_selection": enrichment.get("registration", {}).get("control_point_selection", {}),
             },
             "near_threshold_auto_matches": enrichment.get("near_threshold_auto_matches", []),
-            "supplemental_buildings": [
+            "identity_reviewed_supplemental_buildings": [
                 {
                     "feature_id": f["properties"].get("feature_id"),
                     "name": f["properties"].get("name"),
@@ -345,7 +345,7 @@ def validate() -> dict[str, Any]:
 - {CMAB_ATTRIBUTION}
   - Dataset: {CMAB_PROVIDER}, CMAB {CMAB_VERSION}; DOI https://doi.org/{CMAB_DOI}; paper DOI https://doi.org/{CMAB_PAPER_DOI}
   - License: {CMAB_LICENSE} — {CMAB_LICENSE_URL}
-  - Changes: spatially filtered to the Wensan corridor; ML-estimated heights joined to OpenStreetMap footprints as confidence-B, unverified estimates; verified CMAB-only footprints added for OSM gaps as supplemental buildings with explicit provenance. Source CMAB geometries are not shifted on disk.
+  - Changes: spatially filtered to the Wensan corridor; ML-estimated heights joined to OpenStreetMap footprints as confidence-B, unverified estimates; identity-reviewed CMAB-only footprints added for OSM gaps as supplemental buildings with explicit provenance (identity review is not measurement). Source CMAB geometries are not shifted on disk.
 - Baidu Maps — optional map display/reference only; no map tiles or geometry are extracted by this pipeline.
 
 This project does not bundle Google Street View or other restricted map imagery as geometry.
@@ -496,6 +496,7 @@ This project does not bundle Google Street View or other restricted map imagery 
                     "id": f"review_{props.get('feature_id')}",
                     "properties": {
                         "feature_id": f"review_{props.get('feature_id')}",
+                        "aoi_version_id": report["route"].get("aoi_version_id"),
                         "osm_feature_id": props.get("feature_id"),
                         "osm_source_id": props.get("source_id"),
                         "osm_name": props.get("name"),
@@ -516,6 +517,7 @@ This project does not bundle Google Street View or other restricted map imagery 
         "generated_at": utc_now(),
         "projection": "LOCAL_AEQD",
         "origin": area_config()["area"]["projection_origin"],
+        "aoi_version_id": report["route"].get("aoi_version_id"),
         "buildings_layer": building_layer,
         "aoi_layer": aoi_layer,
         "layers": {

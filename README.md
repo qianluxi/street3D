@@ -11,7 +11,7 @@ P1 是独立于游戏精细建模的地理数据系统：下载、清洗、验�
 - OSM 单株树点：0 个；树排经当前 AOI 裁剪后 0 条（原始查询范围中的 4 条均不在当前302.5 m走廊内）。没有补造虚拟单株树
 - 高度补充前：明确 `height` 0 栋；由 `building:levels` 估算 1 栋；未知 98 栋
 - 高度补充后（`buildings_enriched.geojson`）：CMAB V5 贡献 45 栋 = 匹配 OSM 的 39 栋 + 经身份复核补入的 6 栋补充轮廓（44 栋 B 级 + 23 幢碎片合成 C 级，均未核验）；楼层推算 1 栋；仍未知 59 栋；可用高度 46/105（43.81%）。未知建筑的 `height_m` 保持 `null`，Three.js 预览统一使用 `display_height_m = 25 m`
-- CMAB 匹配：杭州市自然城市数据 124,449 栋，AOI bbox 内 918 栋（高度字段全部非空）；与 99 栋 OSM 轮廓匹配后自动接受 39 栋、人工复核候选 47 栋、一对一冲突 0 个、未匹配 13 栋。自动匹配高度 3.0–35.6 m，中位数 10.34 m；IoU 0.6501–0.8971，质心距离最大 4.88 m，面积比 0.664–1.261
+- CMAB 匹配：杭州市自然城市数据 124,449 栋；当前版本化 AOI bbox 内实际筛选出 **186 栋** CMAB 建筑（高度字段全部非空），旧文档中的918栋是已废弃路段的统计。与当前99栋 OSM 轮廓匹配后自动接受39栋、人工复核候选47栋、一对一冲突0个、未匹配13栋。自动匹配高度3.0–35.6 m，中位数10.34 m；IoU 0.6501–0.8971，质心距离最大4.88 m，面积比0.664–1.261
 - Overture 对照：release `2026-12-16.0`，bbox 内 5,544 栋；corridor 内 99 栋与 OSM 同源同轮廓；独立来源疑似重复 0；bbox 内仅 2 栋带高度/楼层字段
 - 几何修复：1 栋（OSM relation `19305800`）
 - 路线：`approved`（2026-12-29 按项目所有者要求缩短为富丽苑 → 丹桂公寓，沿文三西路）。路线长 302.50 m，两端均取住宅面中心在文三西路中心线上的临街投影点；人工批准副本保存在 `data/input/route_centerline.geojson`，正式 `aoi.geojson` 已生成
@@ -64,15 +64,15 @@ pnpm install
 - 匹配：在本地 AEQD 米制坐标计算 IoU、质心距离、面积比；自动接受为 `IoU >= 0.65 且质心距离 <= 5 m`，复核候选为 `IoU >= 0.30`；自动层和复核层均执行一对一贪心去冲突。当前 86 个候选对中自动接受 39、复核候选 47、冲突 0；自动覆盖率 39.39%，自动加复核候选覆盖率 86.87%。8栋接近自动阈值（IoU<0.68或质心距>4.5 m）被标记 `match_near_threshold` 并列入抽查清单，不改变自动匹配规则
 - 回填字段：仅自动接受记录写入 `height_m` / `display_height_m`，并带有 `height_source="CMAB"`、`height_method="ml_estimated"`、`height_is_estimated=true`、`height_confidence="B"`、`height_reference_year=2025`、`height_source_id`、`height_license="CC-BY-4.0"`、`match_iou`、`match_centre_distance_m`、`match_area_ratio`、`verification_status="unverified"`、`cmab_match_status="auto_accept"` 和完整 `height_provenance`
 - 优先级：已有 `source_height` / `authorized_source` 不被 CMAB 覆盖；已有楼层推算可被更可靠的 CMAB B 级估算替换，旧值保留在 `height_provenance.previous`；几何修复标记 `data_quality="D"` 不被覆盖，同时仍以 `height_confidence="B"` 标明高度性质
-- 复核候选：仅写入 `cmab_match_status="manual_review"` 和 `cmab_review_candidate`，不写 `height_m`；匹配报告中的 `registration.tested` 保存完整控制点搜索结果。查看器“CMAB 复核”面板可同时显示 OSM 建筑、配准后的 CMAB 候选粉色轮廓、高度差、IoU/质心距/面积比，并记录接受、拒绝或待定；结果写入独立的 `data/review/cmab_review_decisions.json`，不回写高度
-- 缺失轮廓补充：`data/input/cmab_verified_supplements.csv` 记录经人工身份复核、由 CMAB 补入的建筑。金都新城 25、27、29、30、31 幢的百度官方地点标签分别落在 CMAB 完整轮廓内部，距最近 OSM 轮廓约 23–79 m，故直接采用 CMAB 几何和高度，标记 `data_quality=C`、`verification_status=label_reviewed_geometry_unverified`。金都新城 23 幢更靠马路，但 OSM 没有轮廓，CMAB 与 Overture 都只检出相邻的 163 m²（高 10.66 m）和 68 m²（高 21.96 m）两块碎片；因此仅生成一个 358 m² 的凸包近似代理，高度取面积加权 13.99 m，标记 `geometry_is_approximate=true`、`height_confidence=C`、`data_quality=D`、`verification_status=label_reviewed_geometry_approximate`，明确不代表实测边界。百度只用于楼栋身份与位置核对，没有提取百度几何或高度
+- 复核候选：仅写入 `cmab_match_status="manual_review"` 和 `cmab_review_candidate`，不写 `height_m`；匹配报告中的 `registration.tested` 保存完整控制点搜索结果。查看器“CMAB 复核”面板可同时显示 OSM 建筑、配准后的 CMAB 候选粉色轮廓、高度差、IoU/质心距/面积比，并记录“确认匹配关系”“排除该候选”或“继续待定”；确认只表示 OSM 建筑与当前 CMAB 候选对应，不代表认可实测高度，也不会回填 `height_m`
+- 缺失轮廓补充：`data/input/cmab_identity_reviewed_supplements.csv` 记录经**身份核对**、由 CMAB 补入的建筑；`identity_reviewed` 只说明楼栋身份已核对，不代表几何或高度经过实测。金都新城 25、27、29、30、31 幢的百度官方地点标签分别落在 CMAB 完整轮廓内部，距最近 OSM 轮廓约 23–79 m，故直接采用 CMAB 几何和高度，标记 `data_quality=C`、`verification_status=label_reviewed_geometry_unverified`。金都新城 23 幢更靠马路，但 OSM 没有轮廓，CMAB 与 Overture 都只检出相邻的 163 m²（高 10.66 m）和 68 m²（高 21.96 m）两块碎片；因此仅生成一个 358 m² 的凸包近似代理，高度取面积加权 13.99 m，标记 `geometry_is_approximate=true`、`height_confidence=C`、`data_quality=D`、`verification_status=label_reviewed_geometry_approximate`，明确不代表实测边界。百度只用于楼栋身份与位置核对，没有提取百度几何或高度
 
 主要产物：
 
 - `data/processed/buildings_enriched.geojson`：99 条 OSM 原始轮廓 + 6 条 CMAB 补充轮廓 = 105 条；原始 `buildings.geojson` 仍保持 99 条不变
 - `reports/building_height_enrichment.json` / `.md`：阈值、配准、覆盖率、冲突、高度统计和逐条匹配
 - `reports/building_height_matches.csv`：每个候选对的 IoU、质心距、面积比、`match_status`
-- `data/review/cmab_review_decisions.json`：人工复核决定、时间、指标快照和备注；仅审核记录，不直接修改源数据
+- `data/review/cmab_review_decisions.json`：schema v2 人工复核记录。每条记录以 `当前 AOI_VERSION + OSM_FEATURE_ID + CMAB_ID` 组合键保存，并冗余记录三个字段供读取时再次校验；同一 OSM 建筑未来匹配到不同 CMAB ID 时，旧决定不会套用到新候选。审核文件使用 schema 验证、仅 `ENOENT` 返回空文档、损坏 JSON 明确报错、串行写入和唯一临时文件原子替换
 - `data/metadata/cmab_source.json`、`data/metadata/sources.json`、`reports/attribution.md`：许可、DOI、下载文件 SHA-256 和署名
 
 当前 45 栋 CMAB 来源建筑（39 栋 OSM 标记 + 6 栋补充轮廓；其中 44 栋 B 级、23 幢碎片合成为 C 级）均不是竣工实测；47 栋仅为待复核候选，13 栋未匹配。后续应优先用杭州规划审批公示或授权测绘成果核验重点建筑，CMAB 本身不能承诺每栋精度，CNBH-10m 只适合作为街区级合理性辅助校验，不能直接当单栋高度。
@@ -100,9 +100,12 @@ pnpm install
 ```powershell
 $env:PYTHONPATH='.'
 .\.venv\Scripts\python.exe -m pytest -q tests
+pnpm run test:review-api
+pnpm run build
+pnpm run test:frontend
 ```
 
-当前测试为15项 Python 测试（版本指纹、CMAB 缓存失效、路线几何门禁、AOI 归档、道路宽度、树木 AOI、拒绝过期 enriched、补充轮廓等）+ 前端构建 + 浏览器 smoke test。GitHub Actions 工作流位于 `.github/workflows/ci.yml`，在 `main` push/PR 上执行 Python 3.12 pytest、pnpm 构建和 Chromium 前端测试，并上传 JUnit 与查看器截图作为独立验证证据（`numpy==2.5.5` 要求 Python ≥ 3.12）。
+`pnpm run test:frontend` 会自己启动隔离的生产预览和临时审核文件，不会污染 `data/review/cmab_review_decisions.json`。当前测试为15项 Python 测试（版本指纹、CMAB 缓存失效、路线几何门禁、AOI 归档、道路宽度、树木 AOI、拒绝过期 enriched、身份核对补充轮廓等）+ Node 复核 API 测试（持久化、三种决定、无效 CMAB ID、重复写入、20路并发、损坏 JSON、schema 和历史版本隔离）+ 前端构建 + Chromium 浏览器测试（实际点击确认/排除/待定、读取 API、刷新页面后验证持久化结果，并预置一条旧 CMAB ID 决定确认不会被当成本次决定）。GitHub Actions 工作流位于 `.github/workflows/ci.yml`，在 `main` push/PR 上执行 Python 3.12 pytest、复核 API 测试、pnpm 构建和浏览器测试，并上传 JUnit 与查看器截图作为独立验证证据（`numpy==2.5.5` 要求 Python ≥ 3.12）。
 
 ## Three.js 验证页
 
@@ -111,7 +114,7 @@ pnpm dev
 # 或 .\run_web.bat，自动打开 http://127.0.0.1:5425/
 ```
 
-也可以双击 `run_web.bat`。离线页支持建筑/道路/绿化/树木/路线/AOI 图层、鸟瞰/街道/全范围视角、点击建筑属性面板和数据统计。建筑按高度来源着色：赤陶色为 CMAB B/C 级估算或合成，蓝色为楼层推算，米色为明确/授权高度，灰色为未知（25 m 预览）；属性面板显示 CMAB ID、可信度、匹配 IoU、质心距、面积比、年份和 CC BY 4.0 许可。顶部“CMAB 复核”按钮提供47个待复核候选的轮廓叠加、指标对比、定位与接受/拒绝/待定记录。`web/public/data/buildings.geojson` 是供查看器与百度官方 JSAPI 叠加使用的 enriched 副本，原始 P1 文件始终在 `data/processed/buildings.geojson`。Wensan3D 不再读取骑行游戏目录下的 `node_modules`。
+也可以双击 `run_web.bat`。离线页支持建筑/道路/绿化/树木/路线/AOI 图层、鸟瞰/街道/全范围视角、点击建筑属性面板和数据统计。建筑按高度来源着色：赤陶色为 CMAB B/C 级估算或合成，蓝色为楼层推算，米色为明确/授权高度，灰色为未知（25 m 预览）；属性面板显示 CMAB ID、可信度、匹配 IoU、质心距、面积比、年份和 CC BY 4.0 许可。顶部“CMAB 复核”按钮提供47个待复核候选的轮廓叠加、指标对比、定位与“确认匹配关系/排除该候选/继续待定”记录；复核与高度回填严格分离。`web/public/data/buildings.geojson` 是供查看器与百度官方 JSAPI 叠加使用的 enriched 副本，原始 P1 文件始终在 `data/processed/buildings.geojson`。Wensan3D 不再读取骑行游戏目录下的 `node_modules`。
 
 百度地图模式是官方 WebGL JSAPI 实时底图与 OSM 叠加对照，不是静态截图。浏览器 AK 已配置在 Git 忽略的 `wensan3d/.env.local`，并已实测加载 `BMapGL`、地图 canvas、105 栋建筑对应的 107 个 Polygon、28 条 OSM 道路和 1 条路线 Polyline。对照面板支持：OSM 建筑/道路/路线开关、按高度来源着色、统一青色 OSM 轮廓、仅显示 45 栋 CMAB 来源建筑、0%–70% 填充透明度以及回到全路段。配置格式：
 

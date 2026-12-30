@@ -7,7 +7,7 @@
 - Auto accepted (IoU ≥ 0.65, centre ≤ 5.0 m): 39
 - Manual review (IoU ≥ 0.3): 47
 - Unmatched: 13
-- Verified CMAB-only supplemental footprints added: 6
+- Identity-reviewed CMAB-only supplemental footprints added (not measured): 6
 - One-to-one conflicts: 0 (auto 0, review 0)
 - Accepted CMAB heights: min 3.0 m, median 10.34 m, max 35.6 m
 - Near-threshold auto matches recommended for spot check: 8

@@ -119,7 +119,7 @@ def main() -> None:
         result = {
             key: value
             for key, value in full.items()
-            if key not in {"auto_matches", "review_candidates", "conflicts", "supplemental_cmab_footprints"}
+            if key not in {"auto_matches", "review_candidates", "conflicts", "identity_reviewed_supplemental_footprints"}
         }
     elif args.command == "validate-route":
         route = build_route_candidate()

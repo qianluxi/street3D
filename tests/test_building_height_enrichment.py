@@ -134,7 +134,7 @@ def test_enrichment_provenance_one_to_one_and_priority(isolated_workspace: Path)
         "auto_accepted": 5,
         "manual_review": 1,
         "unmatched_osm": 1,
-        "supplemental_cmab_footprints_added": 0,
+        "identity_reviewed_supplemental_footprints_added": 0,
         "enriched_output_buildings": 7,
         "conflicts": 1,
         "auto_conflicts": 1,
@@ -293,7 +293,7 @@ def test_current_enriched_dataset_schema_when_present():
 
     report = json.loads((root / "reports" / "building_height_enrichment.json").read_text(encoding="utf-8"))
     assert report["counts"]["osm_buildings"] == len(base)
-    assert report["counts"]["supplemental_cmab_footprints_added"] == len(supplemental)
+    assert report["counts"]["identity_reviewed_supplemental_footprints_added"] == len(supplemental)
     assert report["counts"]["auto_accepted"] + len(supplemental) == cmab_count
     assert report["counts"]["enriched_output_buildings"] == len(enriched)
     assert report["counts"]["auto_conflicts"] == 0

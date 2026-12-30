@@ -60,7 +60,7 @@ CMAB_ATTRIBUTION = (
     "Zhang, Yecheng; Zhao, Huimin; Long, Ying (2025). CMAB: The World's First National-Scale "
     "Multi-Attribute Building Dataset. Mendeley Data V5. DOI 10.17632/b4t2wxhn2y.5. CC BY 4.0."
 )
-SUPPLEMENT_REGISTRY = DATA_DIR / "input" / "cmab_verified_supplements.csv"
+SUPPLEMENT_REGISTRY = DATA_DIR / "input" / "cmab_identity_reviewed_supplements.csv"
 
 
 def _sha256(path: Path) -> str:
@@ -428,8 +428,8 @@ def _select_registration_controls(
     return sorted(set(chosen))
 
 
-def load_verified_supplements(cmab_features: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Build supplemental footprints from verified CMAB-only buildings.
+def load_identity_reviewed_supplements(cmab_features: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Build supplemental footprints from identity-reviewed CMAB-only buildings.
 
     Registry rows are added only after manual identity review. Geometry and height come from
     CMAB (CC BY 4.0). A registry row may name two or more adjacent CMAB fragments as
@@ -537,7 +537,7 @@ def load_verified_supplements(cmab_features: list[dict[str, Any]]) -> tuple[list
                 "geometry_is_approximate": is_composite,
                 "is_supplemental": True,
                 "supplemental_reason": supplemental_reason,
-                "cmab_match_status": "supplemental_cmab_composite_proxy" if is_composite else "supplemental_cmab_footprint",
+                "cmab_match_status": "identity_reviewed_composite_proxy" if is_composite else "identity_reviewed_supplemental_footprint",
                 "cmab_height_applied": True,
                 "cmab_function": cmab_function,
                 "cmab_age": cmab_age,
@@ -569,7 +569,7 @@ def load_verified_supplements(cmab_features: list[dict[str, Any]]) -> tuple[list
                     "cmab_id": cmab_id,
                     "building_name": name,
                     "feature_id": feature_id,
-                    "status": "added_as_approximate_cmab_fragment_composite" if is_composite else "added_as_supplemental_cmab_footprint",
+                    "status": "added_as_approximate_identity_reviewed_composite" if is_composite else "added_as_identity_reviewed_supplemental_footprint",
                     "height_m": height_rounded,
                     "height_confidence": height_confidence,
                     "area_m2": round(local_area, 2),
@@ -762,7 +762,7 @@ def enrich_heights(
         else:
             props["cmab_match_status"] = "unmatched"
 
-    supplement_features, supplement_audit = load_verified_supplements(cmab_features)
+    supplement_features, supplement_audit = load_identity_reviewed_supplements(cmab_features)
     enriched_features.extend(supplement_features)
 
     enriched_path = PROCESSED_DIR / "buildings_enriched.geojson"
@@ -860,7 +860,7 @@ def enrich_heights(
             "auto_accepted": len(assigned),
             "manual_review": len(review),
             "unmatched_osm": len(osm_features) - len(assigned) - len(review),
-            "supplemental_cmab_footprints_added": len(supplement_features),
+            "identity_reviewed_supplemental_footprints_added": len(supplement_features),
             "enriched_output_buildings": len(enriched_features),
             "conflicts": len(auto_conflicts) + len(review_conflicts),
             "auto_conflicts": len(auto_conflicts),
@@ -894,7 +894,7 @@ def enrich_heights(
         },
         "auto_matches": assigned,
         "review_candidates": review,
-        "supplemental_cmab_footprints": supplement_audit,
+        "identity_reviewed_supplemental_footprints": supplement_audit,
         "conflicts": [*auto_conflicts, *review_conflicts],
         "review_candidates_blocked_by_auto_assignment": blocked_by_auto,
         "notes": [
@@ -917,7 +917,7 @@ def enrich_heights(
         f"- Auto accepted (IoU ≥ {auto_iou}, centre ≤ {auto_centre_m} m): {len(assigned)}",
         f"- Manual review (IoU ≥ {review_iou}): {len(review)}",
         f"- Unmatched: {report['counts']['unmatched_osm']}",
-        f"- Verified CMAB-only supplemental footprints added: {len(supplement_features)}",
+        f"- Identity-reviewed CMAB-only supplemental footprints added (not measured): {len(supplement_features)}",
         f"- One-to-one conflicts: {report['counts']['conflicts']} (auto {len(auto_conflicts)}, review {len(review_conflicts)})",
         f"- Accepted CMAB heights: min {report['assigned_height_summary_m']['min']} m, median {report['assigned_height_summary_m']['median']} m, max {report['assigned_height_summary_m']['max']} m",
         f"- Near-threshold auto matches recommended for spot check: {len(near_threshold_matches)}",
@@ -946,7 +946,7 @@ def main() -> None:
                 {
                     k: v
                     for k, v in enrich_heights().items()
-                    if k not in {"auto_matches", "review_candidates", "conflicts", "supplemental_cmab_footprints"}
+                    if k not in {"auto_matches", "review_candidates", "conflicts", "identity_reviewed_supplemental_footprints"}
                 },
                 ensure_ascii=False,
                 indent=2,
