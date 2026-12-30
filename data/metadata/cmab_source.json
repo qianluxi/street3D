@@ -17,7 +17,7 @@
   "license": "CC-BY-4.0",
   "license_url": "https://creativecommons.org/licenses/by/4.0/",
   "attribution": "Zhang, Yecheng; Zhao, Huimin; Long, Ying (2025). CMAB: The World's First National-Scale Multi-Attribute Building Dataset. Mendeley Data V5. DOI 10.17632/b4t2wxhn2y.5. CC BY 4.0.",
-  "generated_at": "2026-12-30T13:41:32+00:00",
+  "generated_at": "2026-12-30T13:50:48+00:00",
   "aoi_sha256": "8df339c3524975364b7175d671960b6a52bb282f03a1a93dc1ec681f70d5165e",
   "aoi_route_id": "route-beceafc22b5b",
   "route_sha256": "beceafc22b5bc57c438280c2051a6d628b51fe9f08ad4f60488010ae4f0f39a6",
@@ -34,7 +34,7 @@
     13370547.109,
     3539676.962
   ],
-  "filtered_geojson_sha256": "f40b92c7e4e9084121fef32466f481e5f7e670f3a15397c630db529e5b5826d2",
+  "filtered_geojson_sha256": "640e22d448e52ab17d1cce64c4f9d018499b5461e1eb80d77d4c69ef6d0d642e",
   "features_in_aoi_bbox": 186,
   "height_nonnull": 186
 }

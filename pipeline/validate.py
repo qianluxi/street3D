@@ -34,6 +34,7 @@ from .common import (
     sha256_file,
     sources_config,
     utc_now,
+    write_text_lf,
 )
 from shapely.geometry import shape
 from .versioning import current_aoi_status
@@ -311,10 +312,10 @@ def validate() -> dict[str, Any]:
         ],
     }
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    (REPORTS_DIR / "data_quality_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (REPORTS_DIR / "issues.json").write_text(
+    write_text_lf(REPORTS_DIR / "data_quality_report.json", json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+    write_text_lf(
+        REPORTS_DIR / "issues.json",
         json.dumps({"issues": issues, "geometry_issues": stats.get("buildings", {}).get("issues", [])}, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
     )
     rows_html = "".join(
         f"<tr><th>{html.escape(k)}</th><td>{html.escape(json.dumps(v, ensure_ascii=False))}</td></tr>"
@@ -335,7 +336,7 @@ def validate() -> dict[str, Any]:
 <style>body{{font:15px/1.55 system-ui;max-width:980px;margin:36px auto;padding:0 20px;color:#20312c}}table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid #ccd6d1;padding:10px;text-align:left;vertical-align:top}}th{{width:180px;background:#eef4f0}}.warn{{color:#a14b2d}}</style>
 <h1>Wensan3D · P1 数据质量报告</h1><p>生成时间：{html.escape(report['generated_at'])} · 状态：<b class="warn">{html.escape(report['status'])}</b></p>
 <table>{rows_html}</table><h2>问题与阻塞</h2><ul>{issues_html}</ul><h2>说明</h2><ul>{''.join(f'<li>{html.escape(x)}</li>' for x in report['limitations'])}</ul></html>"""
-    (REPORTS_DIR / "data_quality_report.html").write_text(html_doc, encoding="utf-8")
+    write_text_lf(REPORTS_DIR / "data_quality_report.html", html_doc)
 
     attribution = f"""# Wensan3D P1 Data Attribution
 
@@ -349,7 +350,7 @@ def validate() -> dict[str, Any]:
 
 This project does not bundle Google Street View or other restricted map imagery as geometry.
 """
-    (REPORTS_DIR / "attribution.md").write_text(attribution, encoding="utf-8")
+    write_text_lf(REPORTS_DIR / "attribution.md", attribution)
 
     src_cfg = sources_config()
     sources_doc = {
@@ -391,8 +392,8 @@ This project does not bundle Google Street View or other restricted map imagery 
             }
         )
     METADATA_DIR.mkdir(parents=True, exist_ok=True)
-    (METADATA_DIR / "sources.json").write_text(json.dumps(sources_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (METADATA_DIR / "attribution.json").write_text(json.dumps({"generated_at": utc_now(), "attribution": attribution}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_text_lf(METADATA_DIR / "sources.json", json.dumps(sources_doc, ensure_ascii=False, indent=2) + "\n")
+    write_text_lf(METADATA_DIR / "attribution.json", json.dumps({"generated_at": utc_now(), "attribution": attribution}, ensure_ascii=False, indent=2) + "\n")
     manifest = {
         "project": "Wensan3D",
         "stage": "P1",
@@ -427,7 +428,7 @@ This project does not bundle Google Street View or other restricted map imagery 
         "sha256": {},
     }
     manifest["sha256"] = {k: v for k, v in manifest["files"].items()}
-    (METADATA_DIR / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_text_lf(METADATA_DIR / "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 
     # Stage a small viewer payload from the same P1 outputs.
     WEB_DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -529,5 +530,5 @@ This project does not bundle Google Street View or other restricted map imagery 
         },
         "report": report,
     }
-    (WEB_DATA_DIR / "viewer_scene.json").write_text(json.dumps(viewer_payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    write_text_lf(WEB_DATA_DIR / "viewer_scene.json", json.dumps(viewer_payload, ensure_ascii=False, separators=(",", ":")) + "\n")
     return report

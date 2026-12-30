@@ -8,7 +8,7 @@ import shutil
 from datetime import date
 from pathlib import Path
 
-from .common import DATA_DIR, PROCESSED_DIR, area_config, read_geojson, utc_now, write_geojson
+from .common import DATA_DIR, PROCESSED_DIR, area_config, read_geojson, utc_now, write_geojson, write_text_lf
 from .building_height_enrichment import download_and_extract_cmab, enrich_heights, ensure_cmab_subset
 from .compare_buildings import compare
 from .download_osm import download_all
@@ -39,7 +39,7 @@ def _archive_invalid_official_aoi(reason: str, status: dict) -> dict | None:
     index_path = DATA_DIR / "history" / "aoi" / "index.json"
     index = json.loads(index_path.read_text(encoding="utf-8")) if index_path.exists() else {"archived": []}
     index["archived"].append(entry)
-    index_path.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_text_lf(index_path, json.dumps(index, ensure_ascii=False, indent=2) + "\n")
     return entry
 
 
@@ -151,7 +151,7 @@ def main() -> None:
         )
         manual_path = PROCESSED_DIR.parent / "input" / "route_centerline.geojson"
         manual_path.parent.mkdir(parents=True, exist_ok=True)
-        manual_path.write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        write_text_lf(manual_path, json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n")
         shutil.copy2(manual_path, route_path)
         result = {
             "status": "approved",

@@ -44,6 +44,7 @@ from .common import (
     read_geojson,
     utc_now,
     write_geojson,
+    write_text_lf,
 )
 from .versioning import current_aoi_status
 
@@ -175,7 +176,7 @@ def _build_cmab_subset(
         "height_nonnull": sum(1 for f in features if f["properties"]["height_m"] is not None),
     }
     METADATA_DIR.mkdir(parents=True, exist_ok=True)
-    (METADATA_DIR / "cmab_source.json").write_text(json.dumps(source_record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_text_lf(METADATA_DIR / "cmab_source.json", json.dumps(source_record, ensure_ascii=False, indent=2) + "\n")
     return source_record | {"filtered_geojson": str(filtered_path)}
 
 
@@ -800,7 +801,7 @@ def enrich_heights(
         "review",
     ]
     with matches_csv.open("w", encoding="utf-8-sig", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=columns, extrasaction="ignore")
+        writer = csv.DictWriter(handle, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
         writer.writeheader()
         for pair in sorted(all_pairs, key=lambda p: (-p["iou"], p["osm_index"])):
             writer.writerow({key: pair.get(key) for key in columns})
@@ -905,7 +906,7 @@ def enrich_heights(
         ],
     }
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    (REPORTS_DIR / "building_height_enrichment.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_text_lf(REPORTS_DIR / "building_height_enrichment.json", json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     md = [
         "# CMAB building height enrichment",
         "",
@@ -925,7 +926,7 @@ def enrich_heights(
         "> CMAB 高度为机器学习估算（B级），不是竣工实测；复核候选未写回真实高度。",
         "",
     ]
-    (REPORTS_DIR / "building_height_enrichment.md").write_text("\n".join(md), encoding="utf-8")
+    write_text_lf(REPORTS_DIR / "building_height_enrichment.md", "\n".join(md))
     return report
 
 

@@ -28,6 +28,7 @@ from .common import (
     projection,
     utc_now,
     write_geojson,
+    write_text_lf,
 )
 
 
@@ -125,7 +126,7 @@ def build_route_candidate(ignore_manual: bool = False) -> dict[str, Any]:
                 "geometry_validation": validation,
             }
             (REPORTS_DIR).mkdir(parents=True, exist_ok=True)
-            (REPORTS_DIR / "route_review.json").write_text(json.dumps(review, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            write_text_lf(REPORTS_DIR / "route_review.json", json.dumps(review, ensure_ascii=False, indent=2) + "\n")
             return {"feature": {"type": "Feature", "properties": props, "geometry": feature["geometry"]}, "review": review, "local_line": local_line}
     names = set(cfg["route_name_candidates"])
     road_lines: list[LineString] = []
@@ -220,7 +221,7 @@ def build_route_candidate(ignore_manual: bool = False) -> dict[str, Any]:
         "next_action": "Open data/processed/route_centerline.geojson and confirm start/end on a map before approval.",
     }
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    (REPORTS_DIR / "route_review.json").write_text(json.dumps(review, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_text_lf(REPORTS_DIR / "route_review.json", json.dumps(review, ensure_ascii=False, indent=2) + "\n")
     return {"feature": route_feature, "review": review, "local_line": trimmed_local}
 
 
@@ -605,5 +606,5 @@ def process_all() -> dict[str, Any]:
         "trees": process_trees(aoi["local_geom"]),
     }
     METADATA_DIR.mkdir(parents=True, exist_ok=True)
-    (METADATA_DIR / "processing_stats.json").write_text(json.dumps(stats, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_text_lf(METADATA_DIR / "processing_stats.json", json.dumps(stats, ensure_ascii=False, indent=2) + "\n")
     return stats

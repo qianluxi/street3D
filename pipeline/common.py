@@ -220,11 +220,13 @@ def feature_collection(features: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def write_geojson(path: Path, features: list[dict[str, Any]]) -> None:
+    write_text_lf(path, json.dumps(feature_collection(features), ensure_ascii=False, separators=(",", ":")) + "\n")
+
+
+def write_text_lf(path: Path, text: str) -> None:
+    """Write UTF-8 text with LF endings on every platform for stable SHA-256 fingerprints."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(feature_collection(features), ensure_ascii=False, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
+    path.write_bytes(text.replace("\r\n", "\n").encode("utf-8"))
 
 
 def read_geojson(path: Path) -> dict[str, Any]:
