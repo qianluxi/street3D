@@ -1,4 +1,11 @@
 {
+  "downloaded_at": "2026-12-29T14:17:26+00:00",
+  "archive_size_bytes": 812755155,
+  "archive_sha256": "177e725801ed2c39199f5c45c98c5ed75537a7d8f90cfd115757d433d466d573",
+  "archive_retained": false,
+  "extracted_natural_city_files": [
+    "data/raw/cmab/processed_977_20220409_all/processed_977_20220409_all.shp"
+  ],
   "provider": "CMAB (Tsinghua University research team)",
   "dataset": "CMAB-The World's First National-Scale Multi-Attribute Building Dataset",
   "dataset_version": "V5",
@@ -10,19 +17,24 @@
   "license": "CC-BY-4.0",
   "license_url": "https://creativecommons.org/licenses/by/4.0/",
   "attribution": "Zhang, Yecheng; Zhao, Huimin; Long, Ying (2025). CMAB: The World's First National-Scale Multi-Attribute Building Dataset. Mendeley Data V5. DOI 10.17632/b4t2wxhn2y.5. CC BY 4.0.",
-  "downloaded_at": "2026-12-29T14:17:26+00:00",
-  "archive_size_bytes": 812755155,
-  "archive_sha256": "177e725801ed2c39199f5c45c98c5ed75537a7d8f90cfd115757d433d466d573",
-  "archive_retained": false,
-  "extracted_natural_city_files": [
-    "data/raw/cmab/processed_977_20220409_all/processed_977_20220409_all.shp"
+  "generated_at": "2026-12-30T13:41:32+00:00",
+  "aoi_sha256": "8df339c3524975364b7175d671960b6a52bb282f03a1a93dc1ec681f70d5165e",
+  "aoi_route_id": "route-beceafc22b5b",
+  "route_sha256": "beceafc22b5bc57c438280c2051a6d628b51fe9f08ad4f60488010ae4f0f39a6",
+  "aoi_version_id": "aoi-8df339c35249",
+  "aoi_bbox": [
+    120.1015375,
+    30.2762371,
+    120.1096683,
+    30.2806572
   ],
   "aoi_3857_bbox": [
-    13367440.181,
-    3538952.509,
+    13369642.002,
+    3539107.19,
     13370547.109,
     3539676.962
   ],
-  "features_in_aoi_bbox": 918,
-  "height_nonnull": 918
+  "filtered_geojson_sha256": "f40b92c7e4e9084121fef32466f481e5f7e670f3a15397c630db529e5b5826d2",
+  "features_in_aoi_bbox": 186,
+  "height_nonnull": 186
 }

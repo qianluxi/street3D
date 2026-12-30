@@ -1,5 +1,14 @@
 {
-  "generated_at": "2026-12-30T12:37:51+00:00",
+  "generated_at": "2026-12-30T13:41:41+00:00",
+  "enrichment_status": "success",
+  "base_buildings_sha256": "075dc97f0317a7c7481240d62646b95d58a4f1459ff20df7e12b73919f544869",
+  "cmab_subset_sha256": "f40b92c7e4e9084121fef32466f481e5f7e670f3a15397c630db529e5b5826d2",
+  "cmab_source_sha256": "52bd18dc4cdd4d3776dc5f1c2405ab0e9502e105d8bee870390385f552b984fd",
+  "aoi_sha256": "8df339c3524975364b7175d671960b6a52bb282f03a1a93dc1ec681f70d5165e",
+  "aoi_route_id": "route-beceafc22b5b",
+  "aoi_version_id": "aoi-8df339c35249",
+  "enriched_sha256": "aa715527e78e999d912b7e3cd553f50eb1a7e70347fd4f00debbc4fa24ad623f",
+  "enriched_feature_count": 105,
   "dataset": "CMAB V5",
   "doi": "10.17632/b4t2wxhn2y.5",
   "paper_doi": "10.1038/s41597-025-04730-5",
@@ -20,8 +29,8 @@
       "dx_m": 0.0,
       "dy_m": -8.0
     },
-    "best_auto": 39,
-    "best_review": 47,
+    "best_auto": 8,
+    "best_review": 3,
     "grid_step_m": 1.0,
     "grid_dx_range_m": [
       -4.0,
@@ -32,583 +41,632 @@
       -4.0
     ],
     "auto_range_across_grid": [
-      1,
-      39
+      0,
+      8
     ],
-    "max_total_iou_on_grid": 56.3213,
+    "max_total_iou_on_grid": 7.8747,
     "tested": [
       {
         "dx_m": -4.0,
         "dy_m": -12.0,
+        "auto": 0,
+        "review": 9,
+        "total_iou": 4.8379
+      },
+      {
+        "dx_m": -4.0,
+        "dy_m": -11.0,
+        "auto": 0,
+        "review": 11,
+        "total_iou": 5.4978
+      },
+      {
+        "dx_m": -4.0,
+        "dy_m": -10.0,
+        "auto": 1,
+        "review": 10,
+        "total_iou": 6.1336
+      },
+      {
+        "dx_m": -4.0,
+        "dy_m": -9.0,
         "auto": 3,
-        "review": 67,
-        "total_iou": 36.371
+        "review": 8,
+        "total_iou": 6.6291
       },
       {
         "dx_m": -4.0,
-        "dy_m": -11.0,
+        "dy_m": -8.0,
+        "auto": 3,
+        "review": 8,
+        "total_iou": 6.9106
+      },
+      {
+        "dx_m": -4.0,
+        "dy_m": -7.0,
+        "auto": 4,
+        "review": 7,
+        "total_iou": 6.8254
+      },
+      {
+        "dx_m": -4.0,
+        "dy_m": -6.0,
         "auto": 2,
-        "review": 73,
-        "total_iou": 40.2772
-      },
-      {
-        "dx_m": -4.0,
-        "dy_m": -10.0,
-        "auto": 7,
-        "review": 73,
-        "total_iou": 43.7743
-      },
-      {
-        "dx_m": -4.0,
-        "dy_m": -9.0,
-        "auto": 12,
-        "review": 69,
-        "total_iou": 46.6175
-      },
-      {
-        "dx_m": -4.0,
-        "dy_m": -8.0,
-        "auto": 14,
-        "review": 69,
-        "total_iou": 48.5839
-      },
-      {
-        "dx_m": -4.0,
-        "dy_m": -7.0,
-        "auto": 17,
-        "review": 68,
-        "total_iou": 49.2145
-      },
-      {
-        "dx_m": -4.0,
-        "dy_m": -6.0,
-        "auto": 17,
-        "review": 68,
-        "total_iou": 48.6211
+        "review": 9,
+        "total_iou": 6.491
       },
       {
         "dx_m": -4.0,
         "dy_m": -5.0,
-        "auto": 14,
-        "review": 71,
-        "total_iou": 46.9012
+        "auto": 1,
+        "review": 10,
+        "total_iou": 5.9816
       },
       {
         "dx_m": -4.0,
         "dy_m": -4.0,
-        "auto": 11,
-        "review": 69,
-        "total_iou": 44.3789
+        "auto": 0,
+        "review": 11,
+        "total_iou": 5.4359
       },
       {
         "dx_m": -3.0,
         "dy_m": -12.0,
+        "auto": 0,
+        "review": 10,
+        "total_iou": 5.0115
+      },
+      {
+        "dx_m": -3.0,
+        "dy_m": -11.0,
+        "auto": 0,
+        "review": 11,
+        "total_iou": 5.7094
+      },
+      {
+        "dx_m": -3.0,
+        "dy_m": -10.0,
+        "auto": 1,
+        "review": 10,
+        "total_iou": 6.3912
+      },
+      {
+        "dx_m": -3.0,
+        "dy_m": -9.0,
         "auto": 4,
-        "review": 68,
-        "total_iou": 37.7334
+        "review": 7,
+        "total_iou": 6.9352
       },
       {
         "dx_m": -3.0,
-        "dy_m": -11.0,
+        "dy_m": -8.0,
         "auto": 5,
-        "review": 73,
-        "total_iou": 42.0072
-      },
-      {
-        "dx_m": -3.0,
-        "dy_m": -10.0,
-        "auto": 13,
-        "review": 67,
-        "total_iou": 45.9361
-      },
-      {
-        "dx_m": -3.0,
-        "dy_m": -9.0,
-        "auto": 17,
-        "review": 64,
-        "total_iou": 49.1086
-      },
-      {
-        "dx_m": -3.0,
-        "dy_m": -8.0,
-        "auto": 21,
-        "review": 64,
-        "total_iou": 51.3012
+        "review": 6,
+        "total_iou": 7.238
       },
       {
         "dx_m": -3.0,
         "dy_m": -7.0,
-        "auto": 25,
-        "review": 60,
-        "total_iou": 52.0641
-      },
-      {
-        "dx_m": -3.0,
-        "dy_m": -6.0,
-        "auto": 26,
-        "review": 60,
-        "total_iou": 51.4869
-      },
-      {
-        "dx_m": -3.0,
-        "dy_m": -5.0,
-        "auto": 22,
-        "review": 64,
-        "total_iou": 49.6567
-      },
-      {
-        "dx_m": -3.0,
-        "dy_m": -4.0,
-        "auto": 16,
-        "review": 65,
-        "total_iou": 46.8758
-      },
-      {
-        "dx_m": -2.0,
-        "dy_m": -12.0,
         "auto": 5,
-        "review": 69,
-        "total_iou": 38.857
+        "review": 6,
+        "total_iou": 7.1597
       },
       {
-        "dx_m": -2.0,
-        "dy_m": -11.0,
-        "auto": 8,
-        "review": 70,
-        "total_iou": 43.495
-      },
-      {
-        "dx_m": -2.0,
-        "dy_m": -10.0,
-        "auto": 21,
-        "review": 60,
-        "total_iou": 47.8097
-      },
-      {
-        "dx_m": -2.0,
-        "dy_m": -9.0,
-        "auto": 24,
-        "review": 58,
-        "total_iou": 51.3029
-      },
-      {
-        "dx_m": -2.0,
-        "dy_m": -8.0,
-        "auto": 29,
-        "review": 56,
-        "total_iou": 53.6634
-      },
-      {
-        "dx_m": -2.0,
-        "dy_m": -7.0,
-        "auto": 36,
-        "review": 50,
-        "total_iou": 54.4753
-      },
-      {
-        "dx_m": -2.0,
+        "dx_m": -3.0,
         "dy_m": -6.0,
-        "auto": 34,
-        "review": 51,
-        "total_iou": 53.8325
+        "auto": 2,
+        "review": 9,
+        "total_iou": 6.8081
+      },
+      {
+        "dx_m": -3.0,
+        "dy_m": -5.0,
+        "auto": 2,
+        "review": 9,
+        "total_iou": 6.2702
+      },
+      {
+        "dx_m": -3.0,
+        "dy_m": -4.0,
+        "auto": 1,
+        "review": 10,
+        "total_iou": 5.6885
       },
       {
         "dx_m": -2.0,
-        "dy_m": -5.0,
-        "auto": 25,
-        "review": 62,
-        "total_iou": 51.808
-      },
-      {
-        "dx_m": -2.0,
-        "dy_m": -4.0,
-        "auto": 21,
-        "review": 63,
-        "total_iou": 48.7222
-      },
-      {
-        "dx_m": -1.0,
-        "dy_m": -12.0,
-        "auto": 7,
-        "review": 67,
-        "total_iou": 39.7071
-      },
-      {
-        "dx_m": -1.0,
-        "dy_m": -11.0,
-        "auto": 15,
-        "review": 63,
-        "total_iou": 44.6012
-      },
-      {
-        "dx_m": -1.0,
-        "dy_m": -10.0,
-        "auto": 25,
-        "review": 56,
-        "total_iou": 49.1382
-      },
-      {
-        "dx_m": -1.0,
-        "dy_m": -9.0,
-        "auto": 33,
-        "review": 49,
-        "total_iou": 52.8181
-      },
-      {
-        "dx_m": -1.0,
-        "dy_m": -8.0,
-        "auto": 39,
-        "review": 46,
-        "total_iou": 55.2467
-      },
-      {
-        "dx_m": -1.0,
-        "dy_m": -7.0,
-        "auto": 36,
-        "review": 50,
-        "total_iou": 56.0121
-      },
-      {
-        "dx_m": -1.0,
-        "dy_m": -6.0,
-        "auto": 38,
-        "review": 49,
-        "total_iou": 55.237
-      },
-      {
-        "dx_m": -1.0,
-        "dy_m": -5.0,
-        "auto": 31,
-        "review": 56,
-        "total_iou": 53.0305
-      },
-      {
-        "dx_m": -1.0,
-        "dy_m": -4.0,
-        "auto": 23,
-        "review": 62,
-        "total_iou": 49.6893
-      },
-      {
-        "dx_m": 0.0,
-        "dy_m": -12.0,
-        "auto": 8,
-        "review": 65,
-        "total_iou": 39.93
-      },
-      {
-        "dx_m": 0.0,
-        "dy_m": -11.0,
-        "auto": 14,
-        "review": 64,
-        "total_iou": 44.8608
-      },
-      {
-        "dx_m": 0.0,
-        "dy_m": -10.0,
-        "auto": 25,
-        "review": 56,
-        "total_iou": 49.4745
-      },
-      {
-        "dx_m": 0.0,
-        "dy_m": -9.0,
-        "auto": 35,
-        "review": 47,
-        "total_iou": 53.1999
-      },
-      {
-        "dx_m": 0.0,
-        "dy_m": -8.0,
-        "auto": 39,
-        "review": 47,
-        "total_iou": 55.6161
-      },
-      {
-        "dx_m": 0.0,
-        "dy_m": -7.0,
-        "auto": 37,
-        "review": 48,
-        "total_iou": 56.3213
-      },
-      {
-        "dx_m": 0.0,
-        "dy_m": -6.0,
-        "auto": 34,
-        "review": 53,
-        "total_iou": 55.4077
-      },
-      {
-        "dx_m": 0.0,
-        "dy_m": -5.0,
-        "auto": 32,
-        "review": 55,
-        "total_iou": 53.0653
-      },
-      {
-        "dx_m": 0.0,
-        "dy_m": -4.0,
-        "auto": 20,
-        "review": 66,
-        "total_iou": 49.5595
-      },
-      {
-        "dx_m": 1.0,
-        "dy_m": -12.0,
-        "auto": 7,
-        "review": 65,
-        "total_iou": 39.1802
-      },
-      {
-        "dx_m": 1.0,
-        "dy_m": -11.0,
-        "auto": 16,
-        "review": 61,
-        "total_iou": 43.9742
-      },
-      {
-        "dx_m": 1.0,
-        "dy_m": -10.0,
-        "auto": 22,
-        "review": 59,
-        "total_iou": 48.4962
-      },
-      {
-        "dx_m": 1.0,
-        "dy_m": -9.0,
-        "auto": 31,
-        "review": 52,
-        "total_iou": 52.1212
-      },
-      {
-        "dx_m": 1.0,
-        "dy_m": -8.0,
-        "auto": 35,
-        "review": 50,
-        "total_iou": 54.4298
-      },
-      {
-        "dx_m": 1.0,
-        "dy_m": -7.0,
-        "auto": 34,
-        "review": 50,
-        "total_iou": 54.9962
-      },
-      {
-        "dx_m": 1.0,
-        "dy_m": -6.0,
-        "auto": 32,
-        "review": 53,
-        "total_iou": 53.99
-      },
-      {
-        "dx_m": 1.0,
-        "dy_m": -5.0,
-        "auto": 27,
-        "review": 59,
-        "total_iou": 51.637
-      },
-      {
-        "dx_m": 1.0,
-        "dy_m": -4.0,
-        "auto": 16,
-        "review": 69,
-        "total_iou": 48.1219
-      },
-      {
-        "dx_m": 2.0,
-        "dy_m": -12.0,
-        "auto": 6,
-        "review": 66,
-        "total_iou": 37.7682
-      },
-      {
-        "dx_m": 2.0,
-        "dy_m": -11.0,
-        "auto": 11,
-        "review": 63,
-        "total_iou": 42.3297
-      },
-      {
-        "dx_m": 2.0,
-        "dy_m": -10.0,
-        "auto": 18,
-        "review": 63,
-        "total_iou": 46.6017
-      },
-      {
-        "dx_m": 2.0,
-        "dy_m": -9.0,
-        "auto": 25,
-        "review": 57,
-        "total_iou": 50.0075
-      },
-      {
-        "dx_m": 2.0,
-        "dy_m": -8.0,
-        "auto": 28,
-        "review": 56,
-        "total_iou": 52.1654
-      },
-      {
-        "dx_m": 2.0,
-        "dy_m": -7.0,
-        "auto": 30,
-        "review": 54,
-        "total_iou": 52.5734
-      },
-      {
-        "dx_m": 2.0,
-        "dy_m": -6.0,
-        "auto": 29,
-        "review": 55,
-        "total_iou": 51.5046
-      },
-      {
-        "dx_m": 2.0,
-        "dy_m": -5.0,
-        "auto": 21,
-        "review": 63,
-        "total_iou": 49.1949
-      },
-      {
-        "dx_m": 2.0,
-        "dy_m": -4.0,
-        "auto": 12,
-        "review": 69,
-        "total_iou": 45.8332
-      },
-      {
-        "dx_m": 3.0,
-        "dy_m": -12.0,
-        "auto": 4,
-        "review": 64,
-        "total_iou": 36.0763
-      },
-      {
-        "dx_m": 3.0,
-        "dy_m": -11.0,
-        "auto": 7,
-        "review": 66,
-        "total_iou": 40.3372
-      },
-      {
-        "dx_m": 3.0,
-        "dy_m": -10.0,
-        "auto": 11,
-        "review": 69,
-        "total_iou": 44.2899
-      },
-      {
-        "dx_m": 3.0,
-        "dy_m": -9.0,
-        "auto": 19,
-        "review": 63,
-        "total_iou": 47.3905
-      },
-      {
-        "dx_m": 3.0,
-        "dy_m": -8.0,
-        "auto": 21,
-        "review": 63,
-        "total_iou": 49.3419
-      },
-      {
-        "dx_m": 3.0,
-        "dy_m": -7.0,
-        "auto": 19,
-        "review": 64,
-        "total_iou": 49.6362
-      },
-      {
-        "dx_m": 3.0,
-        "dy_m": -6.0,
-        "auto": 20,
-        "review": 62,
-        "total_iou": 48.5057
-      },
-      {
-        "dx_m": 3.0,
-        "dy_m": -5.0,
-        "auto": 14,
-        "review": 66,
-        "total_iou": 46.2865
-      },
-      {
-        "dx_m": 3.0,
-        "dy_m": -4.0,
-        "auto": 8,
-        "review": 68,
-        "total_iou": 43.1827
-      },
-      {
-        "dx_m": 4.0,
         "dy_m": -12.0,
         "auto": 1,
-        "review": 65,
-        "total_iou": 34.1798
+        "review": 9,
+        "total_iou": 5.1589
+      },
+      {
+        "dx_m": -2.0,
+        "dy_m": -11.0,
+        "auto": 1,
+        "review": 10,
+        "total_iou": 5.8898
+      },
+      {
+        "dx_m": -2.0,
+        "dy_m": -10.0,
+        "auto": 4,
+        "review": 7,
+        "total_iou": 6.6076
+      },
+      {
+        "dx_m": -2.0,
+        "dy_m": -9.0,
+        "auto": 6,
+        "review": 5,
+        "total_iou": 7.2038
+      },
+      {
+        "dx_m": -2.0,
+        "dy_m": -8.0,
+        "auto": 6,
+        "review": 5,
+        "total_iou": 7.5228
+      },
+      {
+        "dx_m": -2.0,
+        "dy_m": -7.0,
+        "auto": 6,
+        "review": 5,
+        "total_iou": 7.4445
+      },
+      {
+        "dx_m": -2.0,
+        "dy_m": -6.0,
+        "auto": 5,
+        "review": 6,
+        "total_iou": 7.0715
+      },
+      {
+        "dx_m": -2.0,
+        "dy_m": -5.0,
+        "auto": 2,
+        "review": 9,
+        "total_iou": 6.5062
+      },
+      {
+        "dx_m": -2.0,
+        "dy_m": -4.0,
+        "auto": 1,
+        "review": 10,
+        "total_iou": 5.8867
+      },
+      {
+        "dx_m": -1.0,
+        "dy_m": -12.0,
+        "auto": 1,
+        "review": 9,
+        "total_iou": 5.2635
+      },
+      {
+        "dx_m": -1.0,
+        "dy_m": -11.0,
+        "auto": 2,
+        "review": 9,
+        "total_iou": 6.0219
+      },
+      {
+        "dx_m": -1.0,
+        "dy_m": -10.0,
+        "auto": 5,
+        "review": 6,
+        "total_iou": 6.7677
+      },
+      {
+        "dx_m": -1.0,
+        "dy_m": -9.0,
+        "auto": 6,
+        "review": 5,
+        "total_iou": 7.4059
+      },
+      {
+        "dx_m": -1.0,
+        "dy_m": -8.0,
+        "auto": 7,
+        "review": 4,
+        "total_iou": 7.7333
+      },
+      {
+        "dx_m": -1.0,
+        "dy_m": -7.0,
+        "auto": 6,
+        "review": 5,
+        "total_iou": 7.6442
+      },
+      {
+        "dx_m": -1.0,
+        "dy_m": -6.0,
+        "auto": 5,
+        "review": 6,
+        "total_iou": 7.2476
+      },
+      {
+        "dx_m": -1.0,
+        "dy_m": -5.0,
+        "auto": 3,
+        "review": 8,
+        "total_iou": 6.669
+      },
+      {
+        "dx_m": -1.0,
+        "dy_m": -4.0,
+        "auto": 1,
+        "review": 10,
+        "total_iou": 6.0297
+      },
+      {
+        "dx_m": 0.0,
+        "dy_m": -12.0,
+        "auto": 0,
+        "review": 10,
+        "total_iou": 5.3121
+      },
+      {
+        "dx_m": 0.0,
+        "dy_m": -11.0,
+        "auto": 2,
+        "review": 9,
+        "total_iou": 6.0821
+      },
+      {
+        "dx_m": 0.0,
+        "dy_m": -10.0,
+        "auto": 6,
+        "review": 5,
+        "total_iou": 6.8438
+      },
+      {
+        "dx_m": 0.0,
+        "dy_m": -9.0,
+        "auto": 7,
+        "review": 4,
+        "total_iou": 7.5179
+      },
+      {
+        "dx_m": 0.0,
+        "dy_m": -8.0,
+        "auto": 8,
+        "review": 3,
+        "total_iou": 7.8747
+      },
+      {
+        "dx_m": 0.0,
+        "dy_m": -7.0,
+        "auto": 7,
+        "review": 4,
+        "total_iou": 7.7875
+      },
+      {
+        "dx_m": 0.0,
+        "dy_m": -6.0,
+        "auto": 5,
+        "review": 6,
+        "total_iou": 7.3717
+      },
+      {
+        "dx_m": 0.0,
+        "dy_m": -5.0,
+        "auto": 3,
+        "review": 8,
+        "total_iou": 6.775
+      },
+      {
+        "dx_m": 0.0,
+        "dy_m": -4.0,
+        "auto": 1,
+        "review": 10,
+        "total_iou": 6.1139
+      },
+      {
+        "dx_m": 1.0,
+        "dy_m": -12.0,
+        "auto": 0,
+        "review": 10,
+        "total_iou": 5.2361
+      },
+      {
+        "dx_m": 1.0,
+        "dy_m": -11.0,
+        "auto": 1,
+        "review": 10,
+        "total_iou": 6.0002
+      },
+      {
+        "dx_m": 1.0,
+        "dy_m": -10.0,
+        "auto": 6,
+        "review": 5,
+        "total_iou": 6.7624
+      },
+      {
+        "dx_m": 1.0,
+        "dy_m": -9.0,
+        "auto": 7,
+        "review": 4,
+        "total_iou": 7.4488
+      },
+      {
+        "dx_m": 1.0,
+        "dy_m": -8.0,
+        "auto": 7,
+        "review": 4,
+        "total_iou": 7.8218
+      },
+      {
+        "dx_m": 1.0,
+        "dy_m": -7.0,
+        "auto": 6,
+        "review": 5,
+        "total_iou": 7.7174
+      },
+      {
+        "dx_m": 1.0,
+        "dy_m": -6.0,
+        "auto": 5,
+        "review": 6,
+        "total_iou": 7.2857
+      },
+      {
+        "dx_m": 1.0,
+        "dy_m": -5.0,
+        "auto": 3,
+        "review": 8,
+        "total_iou": 6.6869
+      },
+      {
+        "dx_m": 1.0,
+        "dy_m": -4.0,
+        "auto": 1,
+        "review": 10,
+        "total_iou": 6.0354
+      },
+      {
+        "dx_m": 2.0,
+        "dy_m": -12.0,
+        "auto": 0,
+        "review": 10,
+        "total_iou": 5.0694
+      },
+      {
+        "dx_m": 2.0,
+        "dy_m": -11.0,
+        "auto": 0,
+        "review": 10,
+        "total_iou": 5.8064
+      },
+      {
+        "dx_m": 2.0,
+        "dy_m": -10.0,
+        "auto": 4,
+        "review": 7,
+        "total_iou": 6.5369
+      },
+      {
+        "dx_m": 2.0,
+        "dy_m": -9.0,
+        "auto": 5,
+        "review": 6,
+        "total_iou": 7.194
+      },
+      {
+        "dx_m": 2.0,
+        "dy_m": -8.0,
+        "auto": 5,
+        "review": 6,
+        "total_iou": 7.5693
+      },
+      {
+        "dx_m": 2.0,
+        "dy_m": -7.0,
+        "auto": 6,
+        "review": 5,
+        "total_iou": 7.4622
+      },
+      {
+        "dx_m": 2.0,
+        "dy_m": -6.0,
+        "auto": 5,
+        "review": 6,
+        "total_iou": 7.0359
+      },
+      {
+        "dx_m": 2.0,
+        "dy_m": -5.0,
+        "auto": 3,
+        "review": 8,
+        "total_iou": 6.4586
+      },
+      {
+        "dx_m": 2.0,
+        "dy_m": -4.0,
+        "auto": 1,
+        "review": 10,
+        "total_iou": 5.8381
+      },
+      {
+        "dx_m": 3.0,
+        "dy_m": -12.0,
+        "auto": 0,
+        "review": 10,
+        "total_iou": 4.8528
+      },
+      {
+        "dx_m": 3.0,
+        "dy_m": -11.0,
+        "auto": 0,
+        "review": 10,
+        "total_iou": 5.5455
+      },
+      {
+        "dx_m": 3.0,
+        "dy_m": -10.0,
+        "auto": 2,
+        "review": 9,
+        "total_iou": 6.2306
+      },
+      {
+        "dx_m": 3.0,
+        "dy_m": -9.0,
+        "auto": 5,
+        "review": 6,
+        "total_iou": 6.848
+      },
+      {
+        "dx_m": 3.0,
+        "dy_m": -8.0,
+        "auto": 5,
+        "review": 6,
+        "total_iou": 7.2127
+      },
+      {
+        "dx_m": 3.0,
+        "dy_m": -7.0,
+        "auto": 5,
+        "review": 6,
+        "total_iou": 7.1272
+      },
+      {
+        "dx_m": 3.0,
+        "dy_m": -6.0,
+        "auto": 5,
+        "review": 6,
+        "total_iou": 6.7189
+      },
+      {
+        "dx_m": 3.0,
+        "dy_m": -5.0,
+        "auto": 3,
+        "review": 8,
+        "total_iou": 6.1765
+      },
+      {
+        "dx_m": 3.0,
+        "dy_m": -4.0,
+        "auto": 0,
+        "review": 11,
+        "total_iou": 5.6007
+      },
+      {
+        "dx_m": 4.0,
+        "dy_m": -12.0,
+        "auto": 0,
+        "review": 9,
+        "total_iou": 4.6128
       },
       {
         "dx_m": 4.0,
         "dy_m": -11.0,
-        "auto": 5,
-        "review": 67,
-        "total_iou": 38.1289
+        "auto": 0,
+        "review": 10,
+        "total_iou": 5.2644
       },
       {
         "dx_m": 4.0,
         "dy_m": -10.0,
-        "auto": 7,
-        "review": 71,
-        "total_iou": 41.7384
+        "auto": 2,
+        "review": 9,
+        "total_iou": 5.9071
       },
       {
         "dx_m": 4.0,
         "dy_m": -9.0,
-        "auto": 12,
-        "review": 69,
-        "total_iou": 44.5316
+        "auto": 5,
+        "review": 6,
+        "total_iou": 6.489
       },
       {
         "dx_m": 4.0,
         "dy_m": -8.0,
-        "auto": 15,
-        "review": 67,
-        "total_iou": 46.271
+        "auto": 5,
+        "review": 6,
+        "total_iou": 6.8359
       },
       {
         "dx_m": 4.0,
         "dy_m": -7.0,
-        "auto": 13,
-        "review": 70,
-        "total_iou": 46.4937
+        "auto": 5,
+        "review": 6,
+        "total_iou": 6.7821
       },
       {
         "dx_m": 4.0,
         "dy_m": -6.0,
-        "auto": 9,
-        "review": 72,
-        "total_iou": 45.3685
+        "auto": 4,
+        "review": 7,
+        "total_iou": 6.3978
       },
       {
         "dx_m": 4.0,
         "dy_m": -5.0,
-        "auto": 4,
-        "review": 74,
-        "total_iou": 43.2824
+        "auto": 1,
+        "review": 10,
+        "total_iou": 5.8874
       },
       {
         "dx_m": 4.0,
         "dy_m": -4.0,
-        "auto": 2,
-        "review": 73,
-        "total_iou": 40.4435
+        "auto": 0,
+        "review": 11,
+        "total_iou": 5.3507
       }
-    ]
+    ],
+    "control_point_selection": {
+      "method": "regular_large_footprints_spread_along_route_before_cmab_matching",
+      "criteria": {
+        "min_area_m2": 250.0,
+        "min_convexity": 0.88,
+        "max_controls": 12
+      },
+      "osm_feature_ids": [
+        "osm_building_way_29174238",
+        "osm_building_way_29174271",
+        "osm_building_way_29174299",
+        "osm_building_way_29174320",
+        "osm_building_way_29174761",
+        "osm_building_way_29174764",
+        "osm_building_way_29174771",
+        "osm_building_way_29174971",
+        "osm_building_way_29174982",
+        "osm_building_way_29174989",
+        "osm_building_way_29175039",
+        "osm_building_way_89567798"
+      ]
+    },
+    "validation": {
+      "mode": "control_point_registration_with_holdout_evaluation",
+      "control": {
+        "count": 12,
+        "auto": 8,
+        "review": 3,
+        "unmatched": 1,
+        "coverage": 0.9167,
+        "best_iou_median": 0.6862
+      },
+      "holdout": {
+        "count": 87,
+        "auto": 31,
+        "review": 44,
+        "unmatched": 12,
+        "coverage": 0.8621,
+        "best_iou_median": 0.5975
+      },
+      "all": {
+        "count": 99,
+        "auto": 39,
+        "review": 47,
+        "unmatched": 13,
+        "coverage": 0.8687,
+        "best_iou_median": 0.6069
+      }
+    }
   },
   "counts": {
     "osm_buildings": 99,
-    "cmab_aoi_features": 918,
+    "cmab_aoi_features": 186,
     "candidate_pairs": 86,
     "auto_accepted": 39,
     "manual_review": 47,
@@ -648,6 +706,80 @@
     "C": 64,
     "D": 2
   },
+  "near_threshold_auto_matches": [
+    {
+      "osm_feature_id": "osm_building_way_29174237",
+      "osm_id": "29174237",
+      "cmab_id": "30106",
+      "iou": 0.7197,
+      "centre_distance_m": 4.88,
+      "cmab_height_m": 6.33,
+      "review_recommendation": "manual_spot_check_near_auto_threshold"
+    },
+    {
+      "osm_feature_id": "osm_building_way_29174323",
+      "osm_id": "29174323",
+      "cmab_id": "30065",
+      "iou": 0.6774,
+      "centre_distance_m": 2.15,
+      "cmab_height_m": 6.84,
+      "review_recommendation": "manual_spot_check_near_auto_threshold"
+    },
+    {
+      "osm_feature_id": "osm_building_way_154108891",
+      "osm_id": "154108891",
+      "cmab_id": "30127",
+      "iou": 0.6764,
+      "centre_distance_m": 0.75,
+      "cmab_height_m": 14.67,
+      "review_recommendation": "manual_spot_check_near_auto_threshold"
+    },
+    {
+      "osm_feature_id": "osm_building_way_29174781",
+      "osm_id": "29174781",
+      "cmab_id": "29070",
+      "iou": 0.6731,
+      "centre_distance_m": 2.37,
+      "cmab_height_m": 14.55,
+      "review_recommendation": "manual_spot_check_near_auto_threshold"
+    },
+    {
+      "osm_feature_id": "osm_building_way_29174269",
+      "osm_id": "29174269",
+      "cmab_id": "30103",
+      "iou": 0.6647,
+      "centre_distance_m": 3.06,
+      "cmab_height_m": 15.9,
+      "review_recommendation": "manual_spot_check_near_auto_threshold"
+    },
+    {
+      "osm_feature_id": "osm_building_way_29174780",
+      "osm_id": "29174780",
+      "cmab_id": "29076",
+      "iou": 0.6615,
+      "centre_distance_m": 3.08,
+      "cmab_height_m": 15.77,
+      "review_recommendation": "manual_spot_check_near_auto_threshold"
+    },
+    {
+      "osm_feature_id": "osm_building_way_29174989",
+      "osm_id": "29174989",
+      "cmab_id": "29112",
+      "iou": 0.656,
+      "centre_distance_m": 0.66,
+      "cmab_height_m": 3.0,
+      "review_recommendation": "manual_spot_check_near_auto_threshold"
+    },
+    {
+      "osm_feature_id": "osm_building_way_29174248",
+      "osm_id": "29174248",
+      "cmab_id": "30093",
+      "iou": 0.6501,
+      "centre_distance_m": 2.76,
+      "cmab_height_m": 10.87,
+      "review_recommendation": "manual_spot_check_near_auto_threshold"
+    }
+  ],
   "output": {
     "enriched_geojson": "data/processed/buildings_enriched.geojson",
     "matches_csv": "reports/building_height_matches.csv"
@@ -657,7 +789,7 @@
       "osm_index": 52,
       "osm_id": "29174775",
       "osm_feature_id": "osm_building_way_29174775",
-      "cmab_index": 713,
+      "cmab_index": 21,
       "cmab_id": "29080",
       "cmab_height_m": 10.342590505210639,
       "cmab_function": "Residence",
@@ -675,7 +807,7 @@
       "osm_index": 40,
       "osm_id": "29174761",
       "osm_feature_id": "osm_building_way_29174761",
-      "cmab_index": 853,
+      "cmab_index": 127,
       "cmab_id": "30099",
       "cmab_height_m": 9.957325691234868,
       "cmab_function": "Residence",
@@ -693,7 +825,7 @@
       "osm_index": 4,
       "osm_id": "29174238",
       "osm_feature_id": "osm_building_way_29174238",
-      "cmab_index": 856,
+      "cmab_index": 130,
       "cmab_id": "30102",
       "cmab_height_m": 5.652594241929285,
       "cmab_function": "Residence",
@@ -711,7 +843,7 @@
       "osm_index": 39,
       "osm_id": "29174760",
       "osm_feature_id": "osm_building_way_29174760",
-      "cmab_index": 725,
+      "cmab_index": 33,
       "cmab_id": "29092",
       "cmab_height_m": 15.117894192272347,
       "cmab_function": "Residence",
@@ -729,7 +861,7 @@
       "osm_index": 69,
       "osm_id": "29174971",
       "osm_feature_id": "osm_building_way_29174971",
-      "cmab_index": 749,
+      "cmab_index": 56,
       "cmab_id": "29116",
       "cmab_height_m": 13.445400450744266,
       "cmab_function": "Residence",
@@ -747,7 +879,7 @@
       "osm_index": 59,
       "osm_id": "29174782",
       "osm_feature_id": "osm_building_way_29174782",
-      "cmab_index": 699,
+      "cmab_index": 7,
       "cmab_id": "29066",
       "cmab_height_m": 9.59921428478007,
       "cmab_function": "Residence",
@@ -765,7 +897,7 @@
       "osm_index": 66,
       "osm_id": "29174965",
       "osm_feature_id": "osm_building_way_29174965",
-      "cmab_index": 750,
+      "cmab_index": 57,
       "cmab_id": "29117",
       "cmab_height_m": 16.16761481904515,
       "cmab_function": "Residence",
@@ -783,7 +915,7 @@
       "osm_index": 46,
       "osm_id": "29174768",
       "osm_feature_id": "osm_building_way_29174768",
-      "cmab_index": 734,
+      "cmab_index": 41,
       "cmab_id": "29101",
       "cmab_height_m": 15.432875593456826,
       "cmab_function": "Residence",
@@ -801,7 +933,7 @@
       "osm_index": 51,
       "osm_id": "29174773",
       "osm_feature_id": "osm_building_way_29174773",
-      "cmab_index": 728,
+      "cmab_index": 35,
       "cmab_id": "29095",
       "cmab_height_m": 10.198976651289259,
       "cmab_function": "Residence",
@@ -819,7 +951,7 @@
       "osm_index": 11,
       "osm_id": "29174262",
       "osm_feature_id": "osm_building_way_29174262",
-      "cmab_index": 862,
+      "cmab_index": 136,
       "cmab_id": "30108",
       "cmab_height_m": 29.005121247906217,
       "cmab_function": "Residence",
@@ -837,7 +969,7 @@
       "osm_index": 43,
       "osm_id": "29174764",
       "osm_feature_id": "osm_building_way_29174764",
-      "cmab_index": 711,
+      "cmab_index": 19,
       "cmab_id": "29078",
       "cmab_height_m": 17.832221766845144,
       "cmab_function": "Residence",
@@ -855,7 +987,7 @@
       "osm_index": 8,
       "osm_id": "29174258",
       "osm_feature_id": "osm_building_way_29174258",
-      "cmab_index": 866,
+      "cmab_index": 140,
       "cmab_id": "30112",
       "cmab_height_m": 18.985073496492006,
       "cmab_function": "Residence",
@@ -873,7 +1005,7 @@
       "osm_index": 87,
       "osm_id": "29175039",
       "osm_feature_id": "osm_building_way_29175039",
-      "cmab_index": 778,
+      "cmab_index": 85,
       "cmab_id": "29145",
       "cmab_height_m": 8.212040578985961,
       "cmab_function": "Residence",
@@ -891,7 +1023,7 @@
       "osm_index": 61,
       "osm_id": "29174784",
       "osm_feature_id": "osm_building_way_29174784",
-      "cmab_index": 702,
+      "cmab_index": 10,
       "cmab_id": "29069",
       "cmab_height_m": 12.386827325894926,
       "cmab_function": "Residence",
@@ -909,7 +1041,7 @@
       "osm_index": 94,
       "osm_id": "154108890",
       "osm_feature_id": "osm_building_way_154108890",
-      "cmab_index": 879,
+      "cmab_index": 153,
       "cmab_id": "30125",
       "cmab_height_m": 13.365403151586314,
       "cmab_function": "Residence",
@@ -927,7 +1059,7 @@
       "osm_index": 17,
       "osm_id": "29174270",
       "osm_feature_id": "osm_building_way_29174270",
-      "cmab_index": 845,
+      "cmab_index": 119,
       "cmab_id": "30091",
       "cmab_height_m": 8.780517497699243,
       "cmab_function": "Residence",
@@ -945,7 +1077,7 @@
       "osm_index": 47,
       "osm_id": "29174769",
       "osm_feature_id": "osm_building_way_29174769",
-      "cmab_index": 730,
+      "cmab_index": 37,
       "cmab_id": "29097",
       "cmab_height_m": 5.255197532833376,
       "cmab_function": "Residence",
@@ -963,7 +1095,7 @@
       "osm_index": 60,
       "osm_id": "29174783",
       "osm_feature_id": "osm_building_way_29174783",
-      "cmab_index": 719,
+      "cmab_index": 27,
       "cmab_id": "29086",
       "cmab_height_m": 7.624432594890923,
       "cmab_function": "Residence",
@@ -981,7 +1113,7 @@
       "osm_index": 84,
       "osm_id": "29174992",
       "osm_feature_id": "osm_building_way_29174992",
-      "cmab_index": 739,
+      "cmab_index": 46,
       "cmab_id": "29106",
       "cmab_height_m": 7.931740206993386,
       "cmab_function": "Residence",
@@ -999,7 +1131,7 @@
       "osm_index": 12,
       "osm_id": "29174264",
       "osm_feature_id": "osm_building_way_29174264",
-      "cmab_index": 858,
+      "cmab_index": 132,
       "cmab_id": "30104",
       "cmab_height_m": 35.59970761140264,
       "cmab_function": "Residence",
@@ -1017,7 +1149,7 @@
       "osm_index": 55,
       "osm_id": "29174778",
       "osm_feature_id": "osm_building_way_29174778",
-      "cmab_index": 731,
+      "cmab_index": 38,
       "cmab_id": "29098",
       "cmab_height_m": 6.257757306883985,
       "cmab_function": "Residence",
@@ -1035,7 +1167,7 @@
       "osm_index": 3,
       "osm_id": "29174237",
       "osm_feature_id": "osm_building_way_29174237",
-      "cmab_index": 860,
+      "cmab_index": 134,
       "cmab_id": "30106",
       "cmab_height_m": 6.327560366089274,
       "cmab_function": "Residence",
@@ -1053,7 +1185,7 @@
       "osm_index": 14,
       "osm_id": "29174267",
       "osm_feature_id": "osm_building_way_29174267",
-      "cmab_index": 863,
+      "cmab_index": 137,
       "cmab_id": "30109",
       "cmab_height_m": 15.817643813023139,
       "cmab_function": "Residence",
@@ -1071,7 +1203,7 @@
       "osm_index": 45,
       "osm_id": "29174766",
       "osm_feature_id": "osm_building_way_29174766",
-      "cmab_index": 698,
+      "cmab_index": 6,
       "cmab_id": "29065",
       "cmab_height_m": 7.280518791370201,
       "cmab_function": "Residence",
@@ -1089,7 +1221,7 @@
       "osm_index": 50,
       "osm_id": "29174772",
       "osm_feature_id": "osm_building_way_29174772",
-      "cmab_index": 721,
+      "cmab_index": 29,
       "cmab_id": "29088",
       "cmab_height_m": 13.40349287976239,
       "cmab_function": "Residence",
@@ -1107,7 +1239,7 @@
       "osm_index": 98,
       "osm_id": "19305800",
       "osm_feature_id": "osm_building_relation_19305800",
-      "cmab_index": 820,
+      "cmab_index": 94,
       "cmab_id": "30066",
       "cmab_height_m": 6.098901440151026,
       "cmab_function": "Residence",
@@ -1125,7 +1257,7 @@
       "osm_index": 49,
       "osm_id": "29174771",
       "osm_feature_id": "osm_building_way_29174771",
-      "cmab_index": 718,
+      "cmab_index": 26,
       "cmab_id": "29085",
       "cmab_height_m": 13.597429549803042,
       "cmab_function": "Residence",
@@ -1143,7 +1275,7 @@
       "osm_index": 64,
       "osm_id": "29174787",
       "osm_feature_id": "osm_building_way_29174787",
-      "cmab_index": 704,
+      "cmab_index": 12,
       "cmab_id": "29071",
       "cmab_height_m": 7.819652289984442,
       "cmab_function": "Residence",
@@ -1161,7 +1293,7 @@
       "osm_index": 9,
       "osm_id": "29174259",
       "osm_feature_id": "osm_building_way_29174259",
-      "cmab_index": 861,
+      "cmab_index": 135,
       "cmab_id": "30107",
       "cmab_height_m": 4.579311972583914,
       "cmab_function": "Residence",
@@ -1179,7 +1311,7 @@
       "osm_index": 67,
       "osm_id": "29174966",
       "osm_feature_id": "osm_building_way_29174966",
-      "cmab_index": 756,
+      "cmab_index": 63,
       "cmab_id": "29123",
       "cmab_height_m": 17.19041065911944,
       "cmab_function": "Residence",
@@ -1197,7 +1329,7 @@
       "osm_index": 1,
       "osm_id": "29174235",
       "osm_feature_id": "osm_building_way_29174235",
-      "cmab_index": 865,
+      "cmab_index": 139,
       "cmab_id": "30111",
       "cmab_height_m": 9.848184859035767,
       "cmab_function": "Residence",
@@ -1215,7 +1347,7 @@
       "osm_index": 74,
       "osm_id": "29174982",
       "osm_feature_id": "osm_building_way_29174982",
-      "cmab_index": 758,
+      "cmab_index": 65,
       "cmab_id": "29125",
       "cmab_height_m": 7.162935229563246,
       "cmab_function": "Residence",
@@ -1233,7 +1365,7 @@
       "osm_index": 37,
       "osm_id": "29174323",
       "osm_feature_id": "osm_building_way_29174323",
-      "cmab_index": 819,
+      "cmab_index": 93,
       "cmab_id": "30065",
       "cmab_height_m": 6.838030060601318,
       "cmab_function": "Residence",
@@ -1251,7 +1383,7 @@
       "osm_index": 95,
       "osm_id": "154108891",
       "osm_feature_id": "osm_building_way_154108891",
-      "cmab_index": 881,
+      "cmab_index": 155,
       "cmab_id": "30127",
       "cmab_height_m": 14.66922270494394,
       "cmab_function": "Residence",
@@ -1269,7 +1401,7 @@
       "osm_index": 58,
       "osm_id": "29174781",
       "osm_feature_id": "osm_building_way_29174781",
-      "cmab_index": 703,
+      "cmab_index": 11,
       "cmab_id": "29070",
       "cmab_height_m": 14.553650506657055,
       "cmab_function": "Residence",
@@ -1287,7 +1419,7 @@
       "osm_index": 16,
       "osm_id": "29174269",
       "osm_feature_id": "osm_building_way_29174269",
-      "cmab_index": 857,
+      "cmab_index": 131,
       "cmab_id": "30103",
       "cmab_height_m": 15.902348452394529,
       "cmab_function": "Residence",
@@ -1305,7 +1437,7 @@
       "osm_index": 57,
       "osm_id": "29174780",
       "osm_feature_id": "osm_building_way_29174780",
-      "cmab_index": 709,
+      "cmab_index": 17,
       "cmab_id": "29076",
       "cmab_height_m": 15.769824582304006,
       "cmab_function": "Residence",
@@ -1323,7 +1455,7 @@
       "osm_index": 81,
       "osm_id": "29174989",
       "osm_feature_id": "osm_building_way_29174989",
-      "cmab_index": 745,
+      "cmab_index": 52,
       "cmab_id": "29112",
       "cmab_height_m": 3.0,
       "cmab_function": "Residence",
@@ -1341,7 +1473,7 @@
       "osm_index": 6,
       "osm_id": "29174248",
       "osm_feature_id": "osm_building_way_29174248",
-      "cmab_index": 847,
+      "cmab_index": 121,
       "cmab_id": "30093",
       "cmab_height_m": 10.873416666466396,
       "cmab_function": "Residence",
@@ -1361,7 +1493,7 @@
       "osm_index": 56,
       "osm_id": "29174779",
       "osm_feature_id": "osm_building_way_29174779",
-      "cmab_index": 720,
+      "cmab_index": 28,
       "cmab_id": "29087",
       "cmab_height_m": 16.137566797067024,
       "cmab_function": "Residence",
@@ -1378,7 +1510,7 @@
       "osm_index": 15,
       "osm_id": "29174268",
       "osm_feature_id": "osm_building_way_29174268",
-      "cmab_index": 867,
+      "cmab_index": 141,
       "cmab_id": "30113",
       "cmab_height_m": 35.57164596706236,
       "cmab_function": "Residence",
@@ -1395,7 +1527,7 @@
       "osm_index": 5,
       "osm_id": "29174240",
       "osm_feature_id": "osm_building_way_29174240",
-      "cmab_index": 864,
+      "cmab_index": 138,
       "cmab_id": "30110",
       "cmab_height_m": 9.047238667343107,
       "cmab_function": "Residence",
@@ -1412,7 +1544,7 @@
       "osm_index": 41,
       "osm_id": "29174762",
       "osm_feature_id": "osm_building_way_29174762",
-      "cmab_index": 723,
+      "cmab_index": 31,
       "cmab_id": "29090",
       "cmab_height_m": 7.200845059387215,
       "cmab_function": "Residence",
@@ -1429,7 +1561,7 @@
       "osm_index": 96,
       "osm_id": "154108895",
       "osm_feature_id": "osm_building_way_154108895",
-      "cmab_index": 873,
+      "cmab_index": 147,
       "cmab_id": "30119",
       "cmab_height_m": 15.608583188464477,
       "cmab_function": "Residence",
@@ -1446,7 +1578,7 @@
       "osm_index": 68,
       "osm_id": "29174967",
       "osm_feature_id": "osm_building_way_29174967",
-      "cmab_index": 764,
+      "cmab_index": 71,
       "cmab_id": "29131",
       "cmab_height_m": 12.334599336255089,
       "cmab_function": "Residence",
@@ -1463,7 +1595,7 @@
       "osm_index": 48,
       "osm_id": "29174770",
       "osm_feature_id": "osm_building_way_29174770",
-      "cmab_index": 727,
+      "cmab_index": 34,
       "cmab_id": "29094",
       "cmab_height_m": 11.195842767425129,
       "cmab_function": "Residence",
@@ -1480,7 +1612,7 @@
       "osm_index": 13,
       "osm_id": "29174265",
       "osm_feature_id": "osm_building_way_29174265",
-      "cmab_index": 818,
+      "cmab_index": 92,
       "cmab_id": "30064",
       "cmab_height_m": 16.698509847638817,
       "cmab_function": "Residence",
@@ -1497,7 +1629,7 @@
       "osm_index": 70,
       "osm_id": "29174978",
       "osm_feature_id": "osm_building_way_29174978",
-      "cmab_index": 777,
+      "cmab_index": 84,
       "cmab_id": "29144",
       "cmab_height_m": 17.00657453197306,
       "cmab_function": "Residence",
@@ -1514,7 +1646,7 @@
       "osm_index": 75,
       "osm_id": "29174983",
       "osm_feature_id": "osm_building_way_29174983",
-      "cmab_index": 772,
+      "cmab_index": 79,
       "cmab_id": "29139",
       "cmab_height_m": 17.147205071555355,
       "cmab_function": "Residence",
@@ -1531,7 +1663,7 @@
       "osm_index": 42,
       "osm_id": "29174763",
       "osm_feature_id": "osm_building_way_29174763",
-      "cmab_index": 716,
+      "cmab_index": 24,
       "cmab_id": "29083",
       "cmab_height_m": 4.211479764267997,
       "cmab_function": "Residence",
@@ -1548,7 +1680,7 @@
       "osm_index": 36,
       "osm_id": "29174321",
       "osm_feature_id": "osm_building_way_29174321",
-      "cmab_index": 850,
+      "cmab_index": 124,
       "cmab_id": "30096",
       "cmab_height_m": 22.867966422050465,
       "cmab_function": "Residence",
@@ -1565,7 +1697,7 @@
       "osm_index": 92,
       "osm_id": "154108888",
       "osm_feature_id": "osm_building_way_154108888",
-      "cmab_index": 872,
+      "cmab_index": 146,
       "cmab_id": "30118",
       "cmab_height_m": 13.668404446885242,
       "cmab_function": "Residence",
@@ -1582,7 +1714,7 @@
       "osm_index": 93,
       "osm_id": "154108889",
       "osm_feature_id": "osm_building_way_154108889",
-      "cmab_index": 878,
+      "cmab_index": 152,
       "cmab_id": "30124",
       "cmab_height_m": 29.08216021860732,
       "cmab_function": "Residence",
@@ -1599,7 +1731,7 @@
       "osm_index": 76,
       "osm_id": "29174984",
       "osm_feature_id": "osm_building_way_29174984",
-      "cmab_index": 769,
+      "cmab_index": 76,
       "cmab_id": "29136",
       "cmab_height_m": 4.96310444907203,
       "cmab_function": "Residence",
@@ -1616,7 +1748,7 @@
       "osm_index": 79,
       "osm_id": "29174987",
       "osm_feature_id": "osm_building_way_29174987",
-      "cmab_index": 752,
+      "cmab_index": 59,
       "cmab_id": "29119",
       "cmab_height_m": 4.768439440564171,
       "cmab_function": "Residence",
@@ -1633,7 +1765,7 @@
       "osm_index": 54,
       "osm_id": "29174777",
       "osm_feature_id": "osm_building_way_29174777",
-      "cmab_index": 717,
+      "cmab_index": 25,
       "cmab_id": "29084",
       "cmab_height_m": 6.338392370686035,
       "cmab_function": "Residence",
@@ -1650,7 +1782,7 @@
       "osm_index": 44,
       "osm_id": "29174765",
       "osm_feature_id": "osm_building_way_29174765",
-      "cmab_index": 705,
+      "cmab_index": 13,
       "cmab_id": "29072",
       "cmab_height_m": 13.970811078186934,
       "cmab_function": "Residence",
@@ -1667,7 +1799,7 @@
       "osm_index": 78,
       "osm_id": "29174986",
       "osm_feature_id": "osm_building_way_29174986",
-      "cmab_index": 757,
+      "cmab_index": 64,
       "cmab_id": "29124",
       "cmab_height_m": 9.842473711003462,
       "cmab_function": "Residence",
@@ -1684,7 +1816,7 @@
       "osm_index": 35,
       "osm_id": "29174320",
       "osm_feature_id": "osm_building_way_29174320",
-      "cmab_index": 828,
+      "cmab_index": 102,
       "cmab_id": "30074",
       "cmab_height_m": 10.271273926188849,
       "cmab_function": "Residence",
@@ -1701,7 +1833,7 @@
       "osm_index": 72,
       "osm_id": "29174980",
       "osm_feature_id": "osm_building_way_29174980",
-      "cmab_index": 771,
+      "cmab_index": 78,
       "cmab_id": "29138",
       "cmab_height_m": 17.503190179431787,
       "cmab_function": "Residence",
@@ -1718,7 +1850,7 @@
       "osm_index": 71,
       "osm_id": "29174979",
       "osm_feature_id": "osm_building_way_29174979",
-      "cmab_index": 775,
+      "cmab_index": 82,
       "cmab_id": "29142",
       "cmab_height_m": 11.69116914336043,
       "cmab_function": "Residence",
@@ -1735,7 +1867,7 @@
       "osm_index": 38,
       "osm_id": "29174758",
       "osm_feature_id": "osm_building_way_29174758",
-      "cmab_index": 736,
+      "cmab_index": 43,
       "cmab_id": "29103",
       "cmab_height_m": 10.399280348770935,
       "cmab_function": "Residence",
@@ -1752,7 +1884,7 @@
       "osm_index": 80,
       "osm_id": "29174988",
       "osm_feature_id": "osm_building_way_29174988",
-      "cmab_index": 753,
+      "cmab_index": 60,
       "cmab_id": "29120",
       "cmab_height_m": 18.946281040378018,
       "cmab_function": "Residence",
@@ -1769,7 +1901,7 @@
       "osm_index": 65,
       "osm_id": "29174788",
       "osm_feature_id": "osm_building_way_29174788",
-      "cmab_index": 842,
+      "cmab_index": 116,
       "cmab_id": "30088",
       "cmab_height_m": 4.704856616741763,
       "cmab_function": "Residence",
@@ -1786,7 +1918,7 @@
       "osm_index": 18,
       "osm_id": "29174271",
       "osm_feature_id": "osm_building_way_29174271",
-      "cmab_index": 833,
+      "cmab_index": 107,
       "cmab_id": "30079",
       "cmab_height_m": 14.722427330255712,
       "cmab_function": "Residence",
@@ -1803,7 +1935,7 @@
       "osm_index": 77,
       "osm_id": "29174985",
       "osm_feature_id": "osm_building_way_29174985",
-      "cmab_index": 763,
+      "cmab_index": 70,
       "cmab_id": "29130",
       "cmab_height_m": 12.760989350775194,
       "cmab_function": "Residence",
@@ -1820,7 +1952,7 @@
       "osm_index": 82,
       "osm_id": "29174990",
       "osm_feature_id": "osm_building_way_29174990",
-      "cmab_index": 746,
+      "cmab_index": 53,
       "cmab_id": "29113",
       "cmab_height_m": 20.156221138406856,
       "cmab_function": "Residence",
@@ -1837,7 +1969,7 @@
       "osm_index": 63,
       "osm_id": "29174786",
       "osm_feature_id": "osm_building_way_29174786",
-      "cmab_index": 710,
+      "cmab_index": 18,
       "cmab_id": "29077",
       "cmab_height_m": 6.327671553265228,
       "cmab_function": "Residence",
@@ -1854,7 +1986,7 @@
       "osm_index": 53,
       "osm_id": "29174776",
       "osm_feature_id": "osm_building_way_29174776",
-      "cmab_index": 706,
+      "cmab_index": 14,
       "cmab_id": "29073",
       "cmab_height_m": 3.0,
       "cmab_function": "Residence",
@@ -1871,7 +2003,7 @@
       "osm_index": 10,
       "osm_id": "29174260",
       "osm_feature_id": "osm_building_way_29174260",
-      "cmab_index": 859,
+      "cmab_index": 133,
       "cmab_id": "30105",
       "cmab_height_m": 6.530037835325563,
       "cmab_function": "Residence",
@@ -1888,7 +2020,7 @@
       "osm_index": 89,
       "osm_id": "89567799",
       "osm_feature_id": "osm_building_way_89567799",
-      "cmab_index": 898,
+      "cmab_index": 172,
       "cmab_id": "30144",
       "cmab_height_m": 11.138302779221721,
       "cmab_function": "Residence",
@@ -1905,7 +2037,7 @@
       "osm_index": 91,
       "osm_id": "154083837",
       "osm_feature_id": "osm_building_way_154083837",
-      "cmab_index": 876,
+      "cmab_index": 150,
       "cmab_id": "30122",
       "cmab_height_m": 10.580369278165364,
       "cmab_function": "Residence",
@@ -1922,7 +2054,7 @@
       "osm_index": 62,
       "osm_id": "29174785",
       "osm_feature_id": "osm_building_way_29174785",
-      "cmab_index": 712,
+      "cmab_index": 20,
       "cmab_id": "29079",
       "cmab_height_m": 13.982297088251247,
       "cmab_function": "Residence",
@@ -1939,7 +2071,7 @@
       "osm_index": 86,
       "osm_id": "29174995",
       "osm_feature_id": "osm_building_way_29174995",
-      "cmab_index": 743,
+      "cmab_index": 50,
       "cmab_id": "29110",
       "cmab_height_m": 8.37038923230951,
       "cmab_function": "Residence",
@@ -1956,7 +2088,7 @@
       "osm_index": 33,
       "osm_id": "29174316",
       "osm_feature_id": "osm_building_way_29174316",
-      "cmab_index": 848,
+      "cmab_index": 122,
       "cmab_id": "30094",
       "cmab_height_m": 19.38966176714276,
       "cmab_function": "Residence",
@@ -1973,7 +2105,7 @@
       "osm_index": 7,
       "osm_id": "29174249",
       "osm_feature_id": "osm_building_way_29174249",
-      "cmab_index": 839,
+      "cmab_index": 113,
       "cmab_id": "30085",
       "cmab_height_m": 7.640734009109346,
       "cmab_function": "Residence",
@@ -1990,7 +2122,7 @@
       "osm_index": 73,
       "osm_id": "29174981",
       "osm_feature_id": "osm_building_way_29174981",
-      "cmab_index": 765,
+      "cmab_index": 72,
       "cmab_id": "29132",
       "cmab_height_m": 12.199927929586302,
       "cmab_function": "Residence",
@@ -2007,7 +2139,7 @@
       "osm_index": 88,
       "osm_id": "89567798",
       "osm_feature_id": "osm_building_way_89567798",
-      "cmab_index": 888,
+      "cmab_index": 162,
       "cmab_id": "30134",
       "cmab_height_m": 10.927647118405758,
       "cmab_function": "Residence",
@@ -2024,7 +2156,7 @@
       "osm_index": 83,
       "osm_id": "29174991",
       "osm_feature_id": "osm_building_way_29174991",
-      "cmab_index": 751,
+      "cmab_index": 58,
       "cmab_id": "29118",
       "cmab_height_m": 18.137286896016843,
       "cmab_function": "Residence",
@@ -2041,7 +2173,7 @@
       "osm_index": 2,
       "osm_id": "29174236",
       "osm_feature_id": "osm_building_way_29174236",
-      "cmab_index": 871,
+      "cmab_index": 145,
       "cmab_id": "30117",
       "cmab_height_m": 9.648382753139998,
       "cmab_function": "Residence",
@@ -2058,7 +2190,7 @@
       "osm_index": 0,
       "osm_id": "29174231",
       "osm_feature_id": "osm_building_way_29174231",
-      "cmab_index": 914,
+      "cmab_index": 182,
       "cmab_id": "31086",
       "cmab_height_m": 5.551893640749818,
       "cmab_function": "Residence",
@@ -2075,7 +2207,7 @@
       "osm_index": 90,
       "osm_id": "89567800",
       "osm_feature_id": "osm_building_way_89567800",
-      "cmab_index": 894,
+      "cmab_index": 168,
       "cmab_id": "30140",
       "cmab_height_m": 12.196982718717624,
       "cmab_function": "Residence",
@@ -2092,7 +2224,7 @@
       "osm_index": 34,
       "osm_id": "29174318",
       "osm_feature_id": "osm_building_way_29174318",
-      "cmab_index": 843,
+      "cmab_index": 117,
       "cmab_id": "30089",
       "cmab_height_m": 15.422292198388321,
       "cmab_function": "Residence",
@@ -2109,7 +2241,7 @@
       "osm_index": 23,
       "osm_id": "29174287",
       "osm_feature_id": "osm_building_way_29174287",
-      "cmab_index": 835,
+      "cmab_index": 109,
       "cmab_id": "30081",
       "cmab_height_m": 21.29146968937075,
       "cmab_function": "Residence",
@@ -2126,7 +2258,7 @@
       "osm_index": 24,
       "osm_id": "29174288",
       "osm_feature_id": "osm_building_way_29174288",
-      "cmab_index": 838,
+      "cmab_index": 112,
       "cmab_id": "30084",
       "cmab_height_m": 12.526753263598136,
       "cmab_function": "Residence",
@@ -2143,7 +2275,7 @@
       "osm_index": 22,
       "osm_id": "29174285",
       "osm_feature_id": "osm_building_way_29174285",
-      "cmab_index": 832,
+      "cmab_index": 106,
       "cmab_id": "30078",
       "cmab_height_m": 18.592537166138236,
       "cmab_function": "Residence",

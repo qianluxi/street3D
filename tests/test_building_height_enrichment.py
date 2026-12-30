@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from pipeline import building_height_enrichment as enrichment
-from pipeline.common import projection, read_geojson, write_geojson
+from pipeline.common import projection, read_geojson, sha256_file, write_geojson
+from pipeline.versioning import current_aoi_status
 
 
 def _wgs_rect(xmin: float, ymin: float, xmax: float, ymax: float) -> dict:
@@ -62,6 +63,16 @@ def isolated_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(enrichment, "PROCESSED_DIR", processed)
     monkeypatch.setattr(enrichment, "REPORTS_DIR", reports)
     monkeypatch.setattr(enrichment, "SUPPLEMENT_REGISTRY", tmp_path / "no_supplements.csv")
+    monkeypatch.setattr(enrichment, "cmab_cache_status", lambda: {"ok": True, "reasons": []})
+    monkeypatch.setattr(
+        enrichment,
+        "current_aoi_status",
+        lambda: {
+            "current_aoi_sha256": "test-aoi-sha256",
+            "aoi_route_id": "route-test",
+            "current_aoi_version_id": "aoi-test",
+        },
+    )
     return tmp_path
 
 
@@ -287,6 +298,15 @@ def test_current_enriched_dataset_schema_when_present():
     assert report["counts"]["enriched_output_buildings"] == len(enriched)
     assert report["counts"]["auto_conflicts"] == 0
     assert report["license"] == "CC-BY-4.0"
+    assert report["enrichment_status"] == "success"
+    assert report["base_buildings_sha256"] == sha256_file(base_path)
+    assert report["cmab_subset_sha256"] == sha256_file(processed / "cmab_hangzhou_aoi.geojson")
+    assert report["enriched_sha256"] == sha256_file(enriched_path)
+    aoi_status = current_aoi_status()
+    assert aoi_status["official_valid"] is True
+    assert report["aoi_sha256"] == aoi_status["current_aoi_sha256"]
+    assert report["aoi_route_id"] == aoi_status["aoi_route_id"]
+    assert report["enriched_feature_count"] == len(enriched)
     if supplemental:
         assert {f["properties"]["name"] for f in supplemental} == {
             "金都新城23幢",

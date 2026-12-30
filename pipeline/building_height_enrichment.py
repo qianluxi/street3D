@@ -36,6 +36,7 @@ from .common import (
     DATA_DIR,
     METADATA_DIR,
     PROCESSED_DIR,
+    PROJECT_ROOT,
     RAW_DIR,
     REPORTS_DIR,
     go_geometry,
@@ -44,6 +45,7 @@ from .common import (
     utc_now,
     write_geojson,
 )
+from .versioning import current_aoi_status
 
 CMAB_DOI = "10.17632/b4t2wxhn2y.5"
 CMAB_FIGSHARE_ARTICLE = 27992417
@@ -101,49 +103,23 @@ def _describe_shp_header(handle: Any) -> tuple[float, float, float, float]:
     return struct.unpack("<4d", header[36:68])
 
 
-def download_and_extract_cmab(force: bool = False, keep_archive: bool = True) -> dict[str, Any]:
-    cmab_raw = RAW_DIR / "cmab"
-    cmab_raw.mkdir(parents=True, exist_ok=True)
-    article = _figshare_article()
-    files = {item["name"]: item for item in article.get("files", [])}
-    required = ["zhejiang.zip", "README.txt", "metadata.csv"]
-    for name in required:
-        if name not in files:
-            raise RuntimeError(f"CMAB Figshare article is missing {name}")
-    archive = cmab_raw / "zhejiang.zip"
-    for name in ["README.txt", "metadata.csv"]:
-        _download_file(files[name]["download_url"], cmab_raw / name, int(files[name]["size"]))
-    if force and archive.exists():
-        archive.unlink()
-    _download_file(files["zhejiang.zip"]["download_url"], archive, int(files["zhejiang.zip"]["size"]))
+def _approved_aoi_context() -> dict[str, Any]:
+    status = current_aoi_status()
+    if not status["official_valid"]:
+        reasons = ", ".join(status["reasons"]) or "unknown"
+        raise RuntimeError(f"Current approved official AOI is not valid for CMAB processing: {reasons}")
+    return status
 
-    aoi_path = PROCESSED_DIR / "aoi.geojson"
-    if not aoi_path.exists():
-        raise RuntimeError("Approved aoi.geojson is required before extracting CMAB")
-    aoi = gpd.read_file(aoi_path)
-    bbox = tuple(float(v) for v in aoi.to_crs(3857).total_bounds)
-    extracted: list[Path] = []
-    with zipfile.ZipFile(archive) as bundle:
-        shapefiles = [info for info in bundle.infolist() if info.filename.lower().endswith(".shp")]
-        for info in shapefiles:
-            with bundle.open(info) as handle:
-                xmin, ymin, xmax, ymax = _describe_shp_header(handle)
-            if not (xmax < bbox[0] or xmin > bbox[2] or ymax < bbox[1] or ymin > bbox[3]):
-                stem = Path(info.filename).stem
-                folder = cmab_raw / stem
-                folder.mkdir(parents=True, exist_ok=True)
-                for extension in (".shp", ".dbf", ".prj", ".shx", ".cpg"):
-                    member = str(Path(info.filename).with_suffix(extension)).replace("\\", "/")
-                    data = bundle.read(member)
-                    target = folder / (stem + extension)
-                    target.write_bytes(data)
-                extracted.append(folder / (stem + ".shp"))
-    if not extracted:
-        raise RuntimeError("No CMAB natural-city shapefile intersects the Wenzan AOI")
 
+def _build_cmab_subset(
+    shapefiles: list[Path],
+    bbox_3857: tuple[float, float, float, float],
+    aoi_status: dict[str, Any],
+    provenance: dict[str, Any],
+) -> dict[str, Any]:
     frames = []
-    for shapefile in extracted:
-        frame = gpd.read_file(shapefile, bbox=bbox)
+    for shapefile in shapefiles:
+        frame = gpd.read_file(shapefile, bbox=bbox_3857)
         if len(frame):
             frames.append(frame.to_crs(4326))
     if not frames:
@@ -172,7 +148,10 @@ def download_and_extract_cmab(force: bool = False, keep_archive: bool = True) ->
         features.append({"type": "Feature", "properties": props, "geometry": mapping(geom)})
     filtered_path = PROCESSED_DIR / "cmab_hangzhou_aoi.geojson"
     write_geojson(filtered_path, features)
+    official_feature = aoi_status["official_feature"]
+    aoi_wgs84_bbox = [round(float(v), 7) for v in shape(official_feature["geometry"]).bounds]
     source_record = {
+        **provenance,
         "provider": CMAB_PROVIDER,
         "dataset": "CMAB-The World's First National-Scale Multi-Attribute Building Dataset",
         "dataset_version": CMAB_VERSION,
@@ -184,20 +163,143 @@ def download_and_extract_cmab(force: bool = False, keep_archive: bool = True) ->
         "license": CMAB_LICENSE,
         "license_url": CMAB_LICENSE_URL,
         "attribution": CMAB_ATTRIBUTION,
-        "downloaded_at": utc_now(),
-        "archive_size_bytes": int(files["zhejiang.zip"]["size"]),
-        "archive_sha256": _sha256(archive),
-        "archive_retained": bool(keep_archive),
-        "extracted_natural_city_files": [str(p.relative_to(RAW_DIR.parent.parent)).replace("\\", "/") for p in extracted],
-        "aoi_3857_bbox": [round(v, 3) for v in bbox],
+        "generated_at": utc_now(),
+        "aoi_sha256": aoi_status["current_aoi_sha256"],
+        "aoi_route_id": aoi_status["aoi_route_id"],
+        "route_sha256": aoi_status["route_sha256"],
+        "aoi_version_id": aoi_status["current_aoi_version_id"],
+        "aoi_bbox": aoi_wgs84_bbox,
+        "aoi_3857_bbox": [round(v, 3) for v in bbox_3857],
+        "filtered_geojson_sha256": _sha256(filtered_path),
         "features_in_aoi_bbox": len(features),
         "height_nonnull": sum(1 for f in features if f["properties"]["height_m"] is not None),
     }
     METADATA_DIR.mkdir(parents=True, exist_ok=True)
     (METADATA_DIR / "cmab_source.json").write_text(json.dumps(source_record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return source_record | {"filtered_geojson": str(filtered_path)}
+
+
+def download_and_extract_cmab(force: bool = False, keep_archive: bool = True) -> dict[str, Any]:
+    cmab_raw = RAW_DIR / "cmab"
+    cmab_raw.mkdir(parents=True, exist_ok=True)
+    article = _figshare_article()
+    files = {item["name"]: item for item in article.get("files", [])}
+    required = ["zhejiang.zip", "README.txt", "metadata.csv"]
+    for name in required:
+        if name not in files:
+            raise RuntimeError(f"CMAB Figshare article is missing {name}")
+    archive = cmab_raw / "zhejiang.zip"
+    for name in ["README.txt", "metadata.csv"]:
+        _download_file(files[name]["download_url"], cmab_raw / name, int(files[name]["size"]))
+    if force and archive.exists():
+        archive.unlink()
+    _download_file(files["zhejiang.zip"]["download_url"], archive, int(files["zhejiang.zip"]["size"]))
+
+    aoi_status = _approved_aoi_context()
+    aoi = gpd.GeoDataFrame.from_features([aoi_status["official_feature"]], crs=4326)
+    bbox = tuple(float(v) for v in aoi.to_crs(3857).total_bounds)
+    extracted: list[Path] = []
+    with zipfile.ZipFile(archive) as bundle:
+        shapefiles = [info for info in bundle.infolist() if info.filename.lower().endswith(".shp")]
+        for info in shapefiles:
+            with bundle.open(info) as handle:
+                xmin, ymin, xmax, ymax = _describe_shp_header(handle)
+            if not (xmax < bbox[0] or xmin > bbox[2] or ymax < bbox[1] or ymin > bbox[3]):
+                stem = Path(info.filename).stem
+                folder = cmab_raw / stem
+                folder.mkdir(parents=True, exist_ok=True)
+                for extension in (".shp", ".dbf", ".prj", ".shx", ".cpg"):
+                    member = str(Path(info.filename).with_suffix(extension)).replace("\\", "/")
+                    data = bundle.read(member)
+                    target = folder / (stem + extension)
+                    target.write_bytes(data)
+                extracted.append(folder / (stem + ".shp"))
+    if not extracted:
+        raise RuntimeError("No CMAB natural-city shapefile intersects the Wenzan AOI")
+    provenance = {
+        "downloaded_at": utc_now(),
+        "archive_size_bytes": int(files["zhejiang.zip"]["size"]),
+        "archive_sha256": _sha256(archive),
+        "archive_retained": bool(keep_archive),
+        "extracted_natural_city_files": [str(p.relative_to(PROJECT_ROOT)).replace("\\", "/") for p in extracted],
+    }
+    record = _build_cmab_subset(extracted, bbox, aoi_status, provenance)
     if not keep_archive and archive.exists():
         archive.unlink()
-    return source_record | {"filtered_geojson": str(filtered_path)}
+    return record
+
+
+def refresh_cmab_subset_from_cache() -> dict[str, Any]:
+    """Re-filter already extracted natural-city files when the approved AOI changes."""
+    record_path = METADATA_DIR / "cmab_source.json"
+    existing = json.loads(record_path.read_text(encoding="utf-8")) if record_path.exists() else {}
+    relative_files = existing.get("extracted_natural_city_files") or []
+    shapefiles = [PROJECT_ROOT / rel for rel in relative_files]
+    if not shapefiles or any(not path.exists() for path in shapefiles):
+        raise RuntimeError("No cached extracted CMAB natural-city shapefile is available")
+    aoi_status = _approved_aoi_context()
+    aoi = gpd.GeoDataFrame.from_features([aoi_status["official_feature"]], crs=4326)
+    bbox = tuple(float(v) for v in aoi.to_crs(3857).total_bounds)
+    preserved = {
+        key: existing[key]
+        for key in (
+            "downloaded_at",
+            "archive_size_bytes",
+            "archive_sha256",
+            "archive_retained",
+            "extracted_natural_city_files",
+        )
+        if key in existing
+    }
+    preserved.setdefault("extracted_natural_city_files", relative_files)
+    return _build_cmab_subset(shapefiles, bbox, aoi_status, preserved)
+
+
+def cmab_cache_status() -> dict[str, Any]:
+    filtered = PROCESSED_DIR / "cmab_hangzhou_aoi.geojson"
+    source_path = METADATA_DIR / "cmab_source.json"
+    aoi_status = current_aoi_status()
+    reasons: list[str] = []
+    record = json.loads(source_path.read_text(encoding="utf-8")) if source_path.exists() else {}
+    if not aoi_status["official_valid"]:
+        reasons.append("official_aoi_invalid")
+    if not filtered.exists():
+        reasons.append("missing_cmab_subset")
+    if not record:
+        reasons.append("missing_cmab_source_metadata")
+    if record:
+        if record.get("dataset_version") != CMAB_VERSION:
+            reasons.append("dataset_version_mismatch")
+        if record.get("aoi_sha256") != aoi_status.get("current_aoi_sha256"):
+            reasons.append("aoi_sha256_mismatch")
+        if record.get("aoi_route_id") != aoi_status.get("aoi_route_id"):
+            reasons.append("aoi_route_id_mismatch")
+        if filtered.exists() and record.get("filtered_geojson_sha256") != _sha256(filtered):
+            reasons.append("cmab_subset_sha256_mismatch")
+    return {
+        "ok": not reasons,
+        "reasons": reasons,
+        "subset": str(filtered),
+        "source_record": str(source_path),
+        "aoi_sha256": aoi_status.get("current_aoi_sha256"),
+        "aoi_route_id": aoi_status.get("aoi_route_id"),
+        "aoi_version_id": aoi_status.get("current_aoi_version_id"),
+        "cmab_subset_sha256": record.get("filtered_geojson_sha256"),
+    }
+
+
+def ensure_cmab_subset(force_download: bool = False, keep_archive: bool = False) -> dict[str, Any]:
+    status = cmab_cache_status()
+    if status["ok"] and not force_download:
+        return {"status": "cache_hit", **status}
+    if not force_download:
+        try:
+            record = refresh_cmab_subset_from_cache()
+            return {"status": "refiltered_from_cached_shapefile", **cmab_cache_status(), "record": record}
+        except RuntimeError:
+            pass
+    record = download_and_extract_cmab(force_download, keep_archive=keep_archive)
+    return {"status": "downloaded_and_extracted", **cmab_cache_status(), "record": record}
 
 
 def _candidate_metrics(osm_geom: Any, cmab_geom: Any) -> dict[str, float]:
@@ -260,6 +362,69 @@ def _grid_search_shift(osm_geoms: list[Any], cmab_geoms: list[Any]) -> tuple[flo
         "max_total_iou_on_grid": max(t["total_iou"] for t in tested),
         "tested": tested,
     }
+
+
+def _evaluate_registration_shift(
+    osm_geoms: list[Any],
+    shifted_cmab_geoms: list[Any],
+    auto_iou: float,
+    auto_centre_m: float,
+    review_iou: float,
+) -> dict[str, Any]:
+    tree = STRtree(shifted_cmab_geoms)
+    auto = 0
+    review = 0
+    best_ious: list[float] = []
+    for osm_geom in osm_geoms:
+        best_iou = 0.0
+        best_distance = 999.0
+        for raw_index in tree.query(osm_geom.buffer(15.0)):
+            metrics = _candidate_metrics(osm_geom, shifted_cmab_geoms[int(raw_index)])
+            if metrics["iou"] > best_iou:
+                best_iou = metrics["iou"]
+                best_distance = metrics["centre_distance_m"]
+        best_ious.append(best_iou)
+        if best_iou >= auto_iou and best_distance <= auto_centre_m:
+            auto += 1
+        elif best_iou >= review_iou:
+            review += 1
+    return {
+        "count": len(osm_geoms),
+        "auto": auto,
+        "review": review,
+        "unmatched": len(osm_geoms) - auto - review,
+        "coverage": round((auto + review) / max(1, len(osm_geoms)), 4),
+        "best_iou_median": round(statistics.median(best_ious), 4) if best_ious else None,
+    }
+
+
+def _select_registration_controls(
+    osm_features: list[dict[str, Any]],
+    osm_geoms: list[Any],
+    max_controls: int = 12,
+) -> list[int]:
+    """Pick well-shaped, reasonably large footprints spread along the corridor.
+
+    These are selected by geometry only, before looking at CMAB overlap, and are excluded
+    from the holdout metrics reported by the enrichment run.
+    """
+    candidates: list[int] = []
+    for index, geom in enumerate(osm_geoms):
+        convex_area = float(geom.convex_hull.area)
+        if geom.area < 250.0 or convex_area <= 0:
+            continue
+        if geom.area / convex_area < 0.88:
+            continue
+        candidates.append(index)
+    if len(candidates) < 4:
+        return list(range(len(osm_geoms)))
+    ordered = sorted(candidates, key=lambda i: (float(osm_geoms[i].centroid.x), i))
+    count = min(max_controls, len(ordered))
+    if count == 1:
+        chosen = [ordered[0]]
+    else:
+        chosen = [ordered[round(k * (len(ordered) - 1) / (count - 1))] for k in range(count)]
+    return sorted(set(chosen))
 
 
 def load_verified_supplements(cmab_features: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -419,11 +584,16 @@ def enrich_heights(
     auto_centre_m: float = 5.0,
     review_iou: float = 0.30,
     shift: tuple[float, float] | None = None,
+    verify_cache: bool = True,
 ) -> dict[str, Any]:
     cmab_path = PROCESSED_DIR / "cmab_hangzhou_aoi.geojson"
     building_path = PROCESSED_DIR / "buildings.geojson"
     if not cmab_path.exists() or not building_path.exists():
         raise RuntimeError("Run process and download-cmab before enrich-heights")
+    if verify_cache:
+        cache = cmab_cache_status()
+        if not cache["ok"]:
+            raise RuntimeError(f"CMAB subset is stale or invalid for the current approved AOI: {cache['reasons']}")
     osm_doc = read_geojson(building_path)
     cmab_doc = read_geojson(cmab_path)
     proj = projection()
@@ -431,12 +601,30 @@ def enrich_heights(
     cmab_features = cmab_doc.get("features", [])
     osm_geoms = [go_geometry(shape(f["geometry"]), proj) for f in osm_features]
     cmab_geoms_raw = [go_geometry(shape(f["geometry"]), proj) for f in cmab_features]
+    control_indices = _select_registration_controls(osm_features, osm_geoms)
     if shift is None:
-        dx, dy, search = _grid_search_shift(osm_geoms, cmab_geoms_raw)
+        dx, dy, search = _grid_search_shift([osm_geoms[i] for i in control_indices], cmab_geoms_raw)
     else:
         dx, dy = shift
         search = {"chosen": {"dx_m": dx, "dy_m": dy}, "manual_override": True}
     cmab_geoms = [affinity.translate(geom, xoff=dx, yoff=dy) for geom in cmab_geoms_raw]
+    control_set = set(control_indices)
+    holdout_indices = [i for i in range(len(osm_geoms)) if i not in control_set]
+    search["control_point_selection"] = {
+        "method": "regular_large_footprints_spread_along_route_before_cmab_matching",
+        "criteria": {"min_area_m2": 250.0, "min_convexity": 0.88, "max_controls": 12},
+        "osm_feature_ids": [osm_features[i]["properties"].get("feature_id") for i in control_indices],
+    }
+    search["validation"] = {
+        "mode": "control_point_registration_with_holdout_evaluation",
+        "control": _evaluate_registration_shift(
+            [osm_geoms[i] for i in control_indices], cmab_geoms, auto_iou, auto_centre_m, review_iou
+        ),
+        "holdout": _evaluate_registration_shift(
+            [osm_geoms[i] for i in holdout_indices], cmab_geoms, auto_iou, auto_centre_m, review_iou
+        ),
+        "all": _evaluate_registration_shift(osm_geoms, cmab_geoms, auto_iou, auto_centre_m, review_iou),
+    }
     tree = STRtree(cmab_geoms)
 
     all_pairs: list[dict[str, Any]] = []
@@ -503,6 +691,11 @@ def enrich_heights(
     review_by_osm = {p["osm_index"]: p for p in review}
 
     enriched_features = json.loads(json.dumps(osm_doc))["features"]
+    near_threshold_keys = {
+        (p["osm_index"], p["cmab_index"])
+        for p in assigned
+        if p["iou"] < 0.68 or p["centre_distance_m"] > 4.5
+    }
     for index, feature in enumerate(enriched_features):
         props = feature["properties"]
         match = assigned_osm.get(index)
@@ -552,6 +745,7 @@ def enrich_heights(
                 )
             props["cmab_match_status"] = "auto_accept"
             props["cmab_height_applied"] = height_applied
+            props["match_near_threshold"] = (match["osm_index"], match["cmab_index"]) in near_threshold_keys
             if not height_applied:
                 props["cmab_height_not_applied_reason"] = "existing_explicit_or_authorized_height_retained"
         elif index in review_by_osm:
@@ -617,8 +811,36 @@ def enrich_heights(
     assigned_ious = [float(p["iou"]) for p in assigned]
     assigned_distances = [float(p["centre_distance_m"]) for p in assigned]
     assigned_area_ratios = [float(p["area_ratio_osm_over_cmab"]) for p in assigned]
+    near_threshold_matches = [
+        {
+            "osm_feature_id": p.get("osm_feature_id"),
+            "osm_id": p.get("osm_id"),
+            "cmab_id": p.get("cmab_id"),
+            "iou": round(float(p["iou"]), 4),
+            "centre_distance_m": round(float(p["centre_distance_m"]), 2),
+            "cmab_height_m": round(float(p["cmab_height_m"]), 2) if p.get("cmab_height_m") is not None else None,
+            "review_recommendation": "manual_spot_check_near_auto_threshold",
+        }
+        for p in assigned
+        if (p["osm_index"], p["cmab_index"]) in near_threshold_keys
+    ]
+    aoi_status = current_aoi_status()
+    cmab_source_path = METADATA_DIR / "cmab_source.json"
+    output_fingerprints = {
+        "enrichment_status": "success",
+        "generated_at": utc_now(),
+        "base_buildings_sha256": _sha256(building_path),
+        "cmab_subset_sha256": _sha256(cmab_path),
+        "cmab_source_sha256": _sha256(cmab_source_path) if cmab_source_path.exists() else None,
+        "aoi_sha256": aoi_status.get("current_aoi_sha256"),
+        "aoi_route_id": aoi_status.get("aoi_route_id"),
+        "aoi_version_id": aoi_status.get("current_aoi_version_id"),
+        "enriched_sha256": _sha256(enriched_path),
+        "enriched_feature_count": len(enriched_features),
+    }
     report = {
         "generated_at": utc_now(),
+        **output_fingerprints,
         "dataset": f"CMAB {CMAB_VERSION}",
         "doi": CMAB_DOI,
         "paper_doi": CMAB_PAPER_DOI,
@@ -664,6 +886,7 @@ def enrich_heights(
         },
         "height_sources_after": dict(height_sources),
         "quality_after": dict(quality),
+        "near_threshold_auto_matches": near_threshold_matches,
         "output": {
             "enriched_geojson": str(enriched_path.relative_to(PROCESSED_DIR.parent.parent)).replace("\\", "/"),
             "matches_csv": str(matches_csv.relative_to(PROCESSED_DIR.parent.parent)).replace("\\", "/"),
@@ -688,6 +911,7 @@ def enrich_heights(
         "",
         f"- Dataset: CMAB {CMAB_VERSION}, DOI `{CMAB_DOI}`, paper DOI `{CMAB_PAPER_DOI}`, license `{CMAB_LICENSE}`",
         f"- Registration calibration: dx={dx:.1f} m, dy={dy:.1f} m",
+        f"- Holdout validation: control {search.get('validation', {}).get('control', {})}; holdout {search.get('validation', {}).get('holdout', {})}",
         f"- OSM buildings: {len(osm_features)}; CMAB AOI features: {len(cmab_features)}",
         f"- Auto accepted (IoU ≥ {auto_iou}, centre ≤ {auto_centre_m} m): {len(assigned)}",
         f"- Manual review (IoU ≥ {review_iou}): {len(review)}",
@@ -695,6 +919,7 @@ def enrich_heights(
         f"- Verified CMAB-only supplemental footprints added: {len(supplement_features)}",
         f"- One-to-one conflicts: {report['counts']['conflicts']} (auto {len(auto_conflicts)}, review {len(review_conflicts)})",
         f"- Accepted CMAB heights: min {report['assigned_height_summary_m']['min']} m, median {report['assigned_height_summary_m']['median']} m, max {report['assigned_height_summary_m']['max']} m",
+        f"- Near-threshold auto matches recommended for spot check: {len(near_threshold_matches)}",
         f"- Height sources after enrichment: `{json.dumps(dict(height_sources), ensure_ascii=False)}`",
         "",
         "> CMAB 高度为机器学习估算（B级），不是竣工实测；复核候选未写回真实高度。",

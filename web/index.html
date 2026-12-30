@@ -51,6 +51,15 @@
       #properties { font-size: 12px; line-height: 1.55; white-space: pre-wrap; margin: 0; }
       .hint { font-size: 11px; color: #6a7771; margin-top: 6px; }
       .badge { display: inline-block; padding: 2px 6px; border-radius: 3px; background: #e9d8b4; font-size: 11px; }
+      #review-panel { position: absolute; z-index: 6; top: 14px; right: 14px; width: 370px; max-height: calc(100% - 28px); overflow: auto; padding: 14px 15px; border: 1px solid #b6c2bd; border-radius: 6px; background: rgba(250, 249, 242, .97); box-shadow: 0 5px 20px rgba(24, 43, 36, .22); font-size: 12px; color: #263a33; }
+      #review-panel[hidden] { display: none; }
+      #review-details { white-space: pre-wrap; line-height: 1.55; padding: 9px 10px; margin: 8px 0; background: #fffdf7; border: 1px solid #d4dbd6; border-radius: 4px; }
+      .review-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      .review-actions button { padding: 6px 9px; font-size: 12px; }
+      .review-actions .accept { background: #e4f1e8; border-color: #7ba58a; }
+      .review-actions .reject { background: #f6e4dd; border-color: #bd8b79; }
+      #review-note { width: 100%; margin-top: 7px; padding: 6px 7px; border: 1px solid #b9c5bf; border-radius: 4px; font: inherit; }
+      #review-status { min-height: 17px; margin-top: 6px; color: #2d7061; }
     </style>
   </head>
   <body>
@@ -60,6 +69,7 @@
         <span class="meta">P1 · 杭州文三西路真实地理数据三维验证</span>
         <span class="spacer"></span>
         <span id="route-badge" class="badge">路线待人工确认</span>
+        <button id="review-mode" disabled>CMAB 复核</button>
         <button id="offline-mode">离线 Three.js</button>
         <button id="baidu-mode">百度地图对照</button>
       </header>
@@ -95,6 +105,23 @@
             <p class="baidu-legal">底图由百度官方 WebGL JSAPI 实时渲染；叠加层为 OpenStreetMap 贡献者数据（ODbL）。本页不抓取、缓存或导出百度瓦片与建筑几何。</p>
           </aside>
         </div>
+        <aside id="review-panel" hidden>
+          <h2>CMAB 人工复核</h2>
+          <div id="review-progress">尚未加载复核候选</div>
+          <div id="review-details"></div>
+          <label for="review-note">复核备注（可选）</label>
+          <input id="review-note" type="text" maxlength="500" placeholder="例如：街景可见层数与候选高度不符" />
+          <div class="review-actions">
+            <button id="review-prev" type="button">上一栋</button>
+            <button id="review-next" type="button">下一栋</button>
+            <button id="review-locate" type="button">定位轮廓</button>
+            <button id="review-accept" class="accept" type="button">接受候选高度</button>
+            <button id="review-reject" class="reject" type="button">拒绝候选</button>
+            <button id="review-pending" type="button">继续待定</button>
+          </div>
+          <div id="review-status" role="status"></div>
+          <p class="hint">复核结果仅写入 <code>data/review/cmab_review_decisions.json</code>，不会修改原始高度或自动回填 <code>height_m</code>。</p>
+        </aside>
       </main>
       <footer>
         <section>

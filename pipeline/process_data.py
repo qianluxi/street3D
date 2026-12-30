@@ -38,6 +38,62 @@ def _elements(layer: str) -> list[dict[str, Any]]:
     return json.loads(path.read_text(encoding="utf-8")).get("elements", [])
 
 
+def validate_route_geometry(feature: dict[str, Any], cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Validate an approved route against the configured start/end and map bounds."""
+    area = cfg or area_config()["area"]
+    props = feature.get("properties") or {}
+    errors: list[str] = []
+    checks: dict[str, Any] = {}
+    try:
+        geom = shape(feature["geometry"])
+    except Exception as exc:  # noqa: BLE001
+        return {"valid": False, "errors": [f"invalid_geometry:{exc}"], "checks": checks}
+    if geom.geom_type != "LineString" or geom.is_empty:
+        errors.append("route_must_be_non_empty_linestring")
+        return {"valid": False, "errors": errors, "checks": checks}
+    coords = list(geom.coords)
+    if len(coords) < 2 or not all(math.isfinite(float(v)) for xy in coords for v in xy):
+        errors.append("route_needs_at_least_two_finite_points")
+        return {"valid": False, "errors": errors, "checks": checks}
+    bbox = area["bbox"]
+    outside = any(
+        not (float(bbox["west"]) <= lon <= float(bbox["east"]) and float(bbox["south"]) <= lat <= float(bbox["north"]))
+        for lon, lat in coords
+    )
+    if outside:
+        errors.append("route_outside_configured_bbox")
+    proj = projection()
+    local = go_geometry(geom, proj)
+    computed_length = round(float(local.length), 2)
+    start_expected = Point(*proj.project_point(float(area["start"]["longitude"]), float(area["start"]["latitude"])))
+    end_expected = Point(*proj.project_point(float(area["end"]["longitude"]), float(area["end"]["latitude"])))
+    start_distance = round(float(Point(local.coords[0]).distance(start_expected)), 2)
+    end_distance = round(float(Point(local.coords[-1]).distance(end_expected)), 2)
+    tolerance = float(area["route_snap_tolerance_m"])
+    checks.update(
+        {
+            "computed_length_m": computed_length,
+            "recorded_length_m": props.get("route_length_m"),
+            "start_endpoint_distance_m": start_distance,
+            "end_endpoint_distance_m": end_distance,
+            "snap_tolerance_m": tolerance,
+            "within_configured_bbox": not outside,
+            "starts_at_configured_start": start_distance <= tolerance,
+            "ends_at_configured_end": end_distance <= tolerance,
+        }
+    )
+    if computed_length <= 10:
+        errors.append("route_length_implausibly_short")
+    if start_distance > tolerance:
+        errors.append("route_start_outside_snap_tolerance")
+    if end_distance > tolerance:
+        errors.append("route_end_outside_snap_tolerance")
+    recorded_length = parse_number(props.get("route_length_m"))
+    if recorded_length is not None and abs(recorded_length - computed_length) > 1.0:
+        errors.append("recorded_route_length_mismatch")
+    return {"valid": not errors, "errors": errors, "checks": checks}
+
+
 def build_route_candidate(ignore_manual: bool = False) -> dict[str, Any]:
     cfg = area_config()["area"]
     proj = projection()
@@ -47,7 +103,13 @@ def build_route_candidate(ignore_manual: bool = False) -> dict[str, Any]:
         if manual.get("features"):
             feature = manual["features"][0]
             props = feature.get("properties") or {}
-            status = props.get("route_status") or "needs_manual_review"
+            requested_status = props.get("route_status") or "needs_manual_review"
+            validation = validate_route_geometry(feature, cfg)
+            status = requested_status
+            if requested_status == "approved" and not validation["valid"]:
+                status = "needs_manual_review"
+                props["route_validation_errors"] = validation["errors"]
+            props["route_geometry_validation"] = validation
             props.setdefault("feature_id", "route_wensan_manual")
             props.setdefault("source_provider", "Manual route revision")
             props.setdefault("source_license", "Project local")
@@ -60,6 +122,7 @@ def build_route_candidate(ignore_manual: bool = False) -> dict[str, Any]:
                 "candidate_length_m": props.get("route_length_m"),
                 "source": "manual data/input/route_centerline.geojson",
                 "requires_manual_approval_flag": status != "approved",
+                "geometry_validation": validation,
             }
             (REPORTS_DIR).mkdir(parents=True, exist_ok=True)
             (REPORTS_DIR / "route_review.json").write_text(json.dumps(review, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -136,6 +199,7 @@ def build_route_candidate(ignore_manual: bool = False) -> dict[str, Any]:
         "properties": route_props,
         "geometry": mapping(trimmed_wgs),
     }
+    route_props["route_geometry_validation"] = validate_route_geometry(route_feature, cfg)
     write_geojson(PROCESSED_DIR / "route_centerline.geojson", [route_feature])
     review = {
         "status": "needs_manual_review",
@@ -302,6 +366,43 @@ def process_buildings(aoi_local: Any | None = None) -> dict[str, Any]:
     return stats
 
 
+def estimate_road_visual_width(
+    tags: dict[str, str],
+    width: float | None,
+    lanes: float | None,
+) -> tuple[float, str, str]:
+    """Return (visual width, rule, source). Estimated widths never populate width_m."""
+    if width is not None:
+        return round(float(width), 2), "explicit_osm_width", "osm_tag"
+    highway = (tags.get("highway") or "other").lower()
+    lane_based = {"motorway", "trunk", "primary", "secondary", "tertiary"}
+    if highway in lane_based and lanes is not None and lanes > 0:
+        return round(max(3.5, float(lanes) * 3.5), 2), "lanes_x_3.5m", "estimated_rendering_only"
+    defaults = {
+        "motorway": (16.0, "motorway_default_16m"),
+        "trunk": (16.0, "trunk_default_16m"),
+        "primary": (14.0, "primary_default_14m"),
+        "secondary": (10.0, "secondary_default_10m"),
+        "tertiary": (8.0, "tertiary_default_8m"),
+        "residential": (6.0, "residential_default_6m"),
+        "living_street": (5.0, "living_street_default_5m"),
+        "service": (4.0, "service_default_4m"),
+        "parking_aisle": (4.0, "parking_aisle_default_4m"),
+        "cycleway": (3.0, "cycleway_default_3m"),
+        "footway": (2.0, "footway_default_2m"),
+        "pedestrian": (3.0, "pedestrian_default_3m"),
+        "path": (2.0, "path_default_2m"),
+        "steps": (1.8, "steps_default_1.8m"),
+        "track": (3.5, "track_default_3.5m"),
+        "unclassified": (6.0, "unclassified_default_6m"),
+        "road": (6.0, "road_default_6m"),
+    }
+    if highway in defaults:
+        value, rule = defaults[highway]
+        return value, rule, "estimated_rendering_only"
+    return 4.0, "other_highway_default_4m", "estimated_rendering_only"
+
+
 def process_roads(aoi_local: Any | None = None) -> dict[str, Any]:
     proj = projection()
     if aoi_local is None:
@@ -325,6 +426,7 @@ def process_roads(aoi_local: Any | None = None) -> dict[str, Any]:
         tags = {str(k): str(v) for k, v in (element.get("tags") or {}).items()}
         width = parse_length(tags.get("width"))
         lanes = parse_number(tags.get("lanes"))
+        visual_width, width_rule, width_source = estimate_road_visual_width(tags, width, lanes)
         props = {
             "feature_id": f"osm_road_{element['id']}",
             "source_id": str(element["id"]),
@@ -334,8 +436,10 @@ def process_roads(aoi_local: Any | None = None) -> dict[str, Any]:
             "highway_class": tags.get("highway"),
             "lanes": int(round(lanes)) if lanes is not None else None,
             "width_m": width,
-            "visual_width_m": width if width is not None else 12.0,
+            "visual_width_m": visual_width,
             "width_is_estimated": width is None,
+            "width_estimation_rule": width_rule,
+            "width_source": width_source,
             "surface": tags.get("surface"),
             "oneway": tags.get("oneway"),
             "sidewalk": tags.get("sidewalk"),
@@ -347,7 +451,12 @@ def process_roads(aoi_local: Any | None = None) -> dict[str, Any]:
         }
         features.append(_feature(wgs, props))
     write_geojson(PROCESSED_DIR / "roads.geojson", features)
-    return {"count": len(features), "target_road_segments": sum(1 for f in features if f["properties"]["is_target_road"])}
+    return {
+        "count": len(features),
+        "target_road_segments": sum(1 for f in features if f["properties"]["is_target_road"]),
+        "width_explicit": sum(1 for f in features if not f["properties"]["width_is_estimated"]),
+        "width_estimated": sum(1 for f in features if f["properties"]["width_is_estimated"]),
+    }
 
 
 def _green_type(tags: dict[str, str]) -> str:
@@ -405,7 +514,7 @@ def process_green(aoi_local: Any | None = None) -> dict[str, Any]:
     return {"count": len(features), "area_m2": round(sum(f["properties"]["area_m2"] for f in features), 2)}
 
 
-def process_trees() -> dict[str, Any]:
+def process_trees(aoi_local: Any | None = None) -> dict[str, Any]:
     proj = projection()
     features = []
     tree_rows = []
@@ -413,6 +522,9 @@ def process_trees() -> dict[str, Any]:
         tags = {str(k): str(v) for k, v in (element.get("tags") or {}).items()}
         if element.get("type") == "node" and tags.get("natural") == "tree":
             lon, lat = float(element["lon"]), float(element["lat"])
+            local_point = go_geometry(Point(lon, lat), proj)
+            if aoi_local is not None and not aoi_local.covers(local_point):
+                continue
             height = parse_length(tags.get("height"))
             crown = parse_length(tags.get("diameter_crown")) or parse_length(tags.get("crown_diameter"))
             props = {
@@ -433,6 +545,14 @@ def process_trees() -> dict[str, Any]:
         elif element.get("type") == "way" and tags.get("natural") == "tree_row":
             geom = osm_element_geometry(element)
             if isinstance(geom, LineString):
+                clipped_to_aoi = False
+                if aoi_local is not None:
+                    local_line = go_geometry(geom, proj)
+                    clipped = local_line.intersection(aoi_local)
+                    if clipped.is_empty or clipped.geom_type not in ("LineString", "MultiLineString"):
+                        continue
+                    geom = transform(proj.unproject_point, clipped)
+                    clipped_to_aoi = True
                 tree_rows.append(
                     _feature(
                         geom,
@@ -443,6 +563,7 @@ def process_trees() -> dict[str, Any]:
                             "source_license": "ODbL-1.0",
                             "name": tags.get("name"),
                             "source_tags": tags,
+                            "clipped_to_aoi": clipped_to_aoi,
                             "verification_status": "unverified",
                         },
                     )
@@ -461,6 +582,10 @@ def process_trees() -> dict[str, Any]:
             props.setdefault("verification_status", "verified")
             props.setdefault("data_quality", "A")
             props.setdefault("height_is_estimated", False)
+            if aoi_local is not None and feature.get("geometry", {}).get("type") == "Point":
+                lon, lat = feature["geometry"]["coordinates"][:2]
+                if not aoi_local.covers(go_geometry(Point(float(lon), float(lat)), proj)):
+                    continue
             features.append(feature)
             existing_ids.add(feature_id)
     write_geojson(PROCESSED_DIR / "trees.geojson", features)
@@ -477,7 +602,7 @@ def process_all() -> dict[str, Any]:
         "buildings": process_buildings(aoi["local_geom"]),
         "roads": process_roads(aoi["local_geom"]),
         "green_areas": process_green(aoi["local_geom"]),
-        "trees": process_trees(),
+        "trees": process_trees(aoi["local_geom"]),
     }
     METADATA_DIR.mkdir(parents=True, exist_ok=True)
     (METADATA_DIR / "processing_stats.json").write_text(json.dumps(stats, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

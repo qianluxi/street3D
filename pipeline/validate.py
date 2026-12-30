@@ -20,6 +20,7 @@ from .building_height_enrichment import (
 )
 from .common import (
     CONFIG_DIR,
+    DATA_DIR,
     METADATA_DIR,
     PROCESSED_DIR,
     PROJECT_ROOT,
@@ -35,6 +36,7 @@ from .common import (
     utc_now,
 )
 from shapely.geometry import shape
+from .versioning import current_aoi_status
 
 
 def _load_layer(name: str) -> list[dict[str, Any]]:
@@ -44,7 +46,7 @@ def _load_layer(name: str) -> list[dict[str, Any]]:
 
 def _manifest_files() -> dict[str, str]:
     result: dict[str, str] = {}
-    roots = [CONFIG_DIR, PROCESSED_DIR, PROJECT_ROOT / "reports"]
+    roots = [CONFIG_DIR, PROCESSED_DIR, PROJECT_ROOT / "reports", DATA_DIR / "review"]
     for root in roots:
         if not root.exists():
             continue
@@ -69,12 +71,16 @@ def _local_geometry_payload(feature: dict[str, Any], proj: Any) -> dict[str, Any
 
 def validate() -> dict[str, Any]:
     cfg = area_config()
+    aoi_status = current_aoi_status()
+    enrichment_path = REPORTS_DIR / "building_height_enrichment.json"
+    enrichment = json.loads(enrichment_path.read_text(encoding="utf-8")) if enrichment_path.exists() else {}
     base_buildings = _load_layer("buildings")
     buildings = base_buildings
     building_layer = "buildings"
     supplemental_buildings: list[dict[str, Any]] = []
     enriched_path = PROCESSED_DIR / "buildings_enriched.geojson"
     stale_enriched_message: str | None = None
+    enriched_rejection_reasons: list[str] = []
     if enriched_path.exists():
         enriched_buildings = read_geojson(enriched_path).get("features", [])
         base_ids = {f["properties"].get("feature_id") for f in base_buildings}
@@ -87,14 +93,33 @@ def validate() -> dict[str, Any]:
             and f["properties"].get("geometry_source", "").startswith("CMAB")
             for f in extras
         )
-        if base_ids.issubset(enriched_ids) and len(enriched_buildings) == len(base_buildings) + len(extra_ids) and extras_valid:
+        structural_valid = base_ids.issubset(enriched_ids) and len(enriched_buildings) == len(base_buildings) + len(extra_ids) and extras_valid
+        if not structural_valid:
+            enriched_rejection_reasons.append("base_or_supplemental_feature_structure_mismatch")
+        base_path = PROCESSED_DIR / "buildings.geojson"
+        cmab_path = PROCESSED_DIR / "cmab_hangzhou_aoi.geojson"
+        cmab_source_path_for_hash = METADATA_DIR / "cmab_source.json"
+        expected_fingerprints = {
+            "enrichment_status": "success",
+            "base_buildings_sha256": sha256_file(base_path) if base_path.exists() else None,
+            "cmab_subset_sha256": sha256_file(cmab_path) if cmab_path.exists() else None,
+            "cmab_source_sha256": sha256_file(cmab_source_path_for_hash) if cmab_source_path_for_hash.exists() else None,
+            "aoi_sha256": aoi_status.get("current_aoi_sha256"),
+            "enriched_sha256": sha256_file(enriched_path),
+            "enriched_feature_count": len(enriched_buildings),
+        }
+        for key, expected in expected_fingerprints.items():
+            if enrichment.get(key) != expected:
+                enriched_rejection_reasons.append(f"{key}_mismatch")
+        if structural_valid and not enriched_rejection_reasons:
             buildings = enriched_buildings
             building_layer = "buildings_enriched"
             supplemental_buildings = extras
         else:
-            stale_enriched_message = "CMAB 补充结果与最新 OSM 建筑集合不一致，已回退基础建筑；请重跑 enrich-heights"
-    enrichment_path = REPORTS_DIR / "building_height_enrichment.json"
-    enrichment = json.loads(enrichment_path.read_text(encoding="utf-8")) if enrichment_path.exists() else {}
+            stale_enriched_message = (
+                "buildings_enriched.geojson 未通过版本指纹校验，已回退基础建筑；"
+                f"原因: {', '.join(enriched_rejection_reasons) or 'unknown'}；请重跑 enrich-heights"
+            )
     cmab_source_path = METADATA_DIR / "cmab_source.json"
     cmab_source = json.loads(cmab_source_path.read_text(encoding="utf-8")) if cmab_source_path.exists() else {}
     roads = _load_layer("roads")
@@ -114,6 +139,11 @@ def validate() -> dict[str, Any]:
         issues.append(stale_enriched_message)
     if route_props.get("route_status") != "approved":
         issues.append("路线尚未人工确认，route_status=needs_manual_review；aoi.geojson 未生成，仅有 aoi_draft.geojson")
+    elif not aoi_status.get("official_valid"):
+        issues.append(
+            "正式 AOI 未通过当前路线/走廊版本校验，查看器已回退到当前 aoi_draft；"
+            f"原因: {', '.join(aoi_status.get('reasons') or [])}"
+        )
     route_review_path = REPORTS_DIR / "route_review.json"
     if route_props.get("route_status") != "approved" and route_review_path.exists():
         route_review = json.loads(route_review_path.read_text(encoding="utf-8"))
@@ -171,6 +201,24 @@ def validate() -> dict[str, Any]:
             "status": route_props.get("route_status", "unknown"),
             "length_m": route_props.get("route_length_m"),
             "approved": route_props.get("route_status") == "approved",
+            "route_sha256": aoi_status.get("route_sha256"),
+            "aoi_route_id": aoi_status.get("aoi_route_id"),
+            "aoi_sha256": aoi_status.get("current_aoi_sha256"),
+            "aoi_version_id": aoi_status.get("current_aoi_version_id"),
+            "official_aoi_valid": aoi_status.get("official_valid"),
+            "official_aoi_reasons": aoi_status.get("reasons", []),
+        },
+        "enriched_data": {
+            "layer": building_layer,
+            "fingerprints_verified": building_layer == "buildings_enriched",
+            "rejection_reasons": enriched_rejection_reasons,
+            "expected": {
+                "base_buildings_sha256": enrichment.get("base_buildings_sha256"),
+                "cmab_subset_sha256": enrichment.get("cmab_subset_sha256"),
+                "aoi_sha256": enrichment.get("aoi_sha256"),
+                "enriched_sha256": enrichment.get("enriched_sha256"),
+                "generated_at": enrichment.get("generated_at"),
+            },
         },
         "counts": {
             "buildings": len(buildings),
@@ -224,7 +272,12 @@ def validate() -> dict[str, Any]:
             "coverage": enrichment.get("coverage", {}),
             "assigned_height_summary_m": enrichment.get("assigned_height_summary_m", {}),
             "assigned_match_metrics": enrichment.get("assigned_match_metrics", {}),
-            "registration": enrichment.get("registration", {}).get("chosen", {}),
+            "registration": {
+                "chosen": enrichment.get("registration", {}).get("chosen", {}),
+                "validation": enrichment.get("registration", {}).get("validation", {}),
+                "control_point_selection": enrichment.get("registration", {}).get("control_point_selection", {}),
+            },
+            "near_threshold_auto_matches": enrichment.get("near_threshold_auto_matches", []),
             "supplemental_buildings": [
                 {
                     "feature_id": f["properties"].get("feature_id"),
@@ -248,7 +301,7 @@ def validate() -> dict[str, Any]:
         },
         "issues": issues,
         "limitations": [
-            f"CMAB V5 heights ({height_sources.get('CMAB', 0)} buildings) are machine-learning estimates, not official as-built survey or LiDAR measurements; they remain unverified (confidence B).",
+            f"CMAB V5 heights ({height_sources.get('CMAB', 0)} buildings) are machine-learning estimates, not official as-built survey or LiDAR measurements; they remain unverified (confidence B/C).",
             "Supplemental JinDu Xincheng footprints are also machine-learning-derived from CMAB because OSM lacks those geometries; Baidu Maps was used only to review building identity labels, not to extract outlines or heights.",
             "JinDu Xincheng building 23 has no complete footprint in OSM or CMAB. Its displayed footprint is a low-confidence convex-hull proxy fused from two adjacent CMAB fragments (area-weighted height, geometry grade D); it is not a surveyed or source-complete outline.",
             "The CMAB registration translation is an empirical matching calibration; it is never written back to the source CMAB footprint subset.",
@@ -354,6 +407,22 @@ This project does not bundle Google Street View or other restricted map imagery 
         "coordinate_system": cfg["area"]["export_crs"],
         "working_crs": cfg["area"]["working_crs"],
         "route_approved": route_props.get("route_status") == "approved",
+        "aoi_version": {
+            "route_sha256": aoi_status.get("route_sha256"),
+            "aoi_route_id": aoi_status.get("aoi_route_id"),
+            "aoi_sha256": aoi_status.get("current_aoi_sha256"),
+            "aoi_version_id": aoi_status.get("current_aoi_version_id"),
+            "official_valid": aoi_status.get("official_valid"),
+        },
+        "enriched_fingerprints": enrichment.get("enrichment_status") == "success"
+        and building_layer == "buildings_enriched"
+        and {
+            "base_buildings_sha256": enrichment.get("base_buildings_sha256"),
+            "cmab_subset_sha256": enrichment.get("cmab_subset_sha256"),
+            "aoi_sha256": enrichment.get("aoi_sha256"),
+            "enriched_sha256": enrichment.get("enriched_sha256"),
+        }
+        or None,
         "files": _manifest_files(),
         "sha256": {},
     }
@@ -362,10 +431,16 @@ This project does not bundle Google Street View or other restricted map imagery 
 
     # Stage a small viewer payload from the same P1 outputs.
     WEB_DATA_DIR.mkdir(parents=True, exist_ok=True)
-    for name in ["buildings.geojson", "roads.geojson", "green_areas.geojson", "trees.geojson", "route_centerline.geojson", "aoi_draft.geojson", "aoi.geojson"]:
+    for name in ["buildings.geojson", "roads.geojson", "green_areas.geojson", "trees.geojson", "route_centerline.geojson", "aoi_draft.geojson"]:
         src = PROCESSED_DIR / name
         if src.exists():
             shutil.copy2(src, WEB_DATA_DIR / name)
+    staged_aoi = WEB_DATA_DIR / "aoi.geojson"
+    if aoi_status.get("official_valid"):
+        shutil.copy2(PROCESSED_DIR / "aoi.geojson", staged_aoi)
+    elif staged_aoi.exists():
+        staged_aoi.unlink()
+    aoi_layer = "aoi" if aoi_status.get("official_valid") else "aoi_draft"
     staged_enriched = WEB_DATA_DIR / "buildings_enriched.geojson"
     if building_layer == "buildings_enriched":
         shutil.copy2(enriched_path, staged_enriched)
@@ -375,6 +450,9 @@ This project does not bundle Google Street View or other restricted map imagery 
         staged_enriched.unlink()
     if enrichment_path.exists():
         shutil.copy2(enrichment_path, WEB_DATA_DIR / "building_height_enrichment.json")
+    review_path = DATA_DIR / "review" / "cmab_review_decisions.json"
+    if review_path.exists():
+        shutil.copy2(review_path, WEB_DATA_DIR / "cmab_review_decisions.json")
     shutil.copy2(REPORTS_DIR / "data_quality_report.json", WEB_DATA_DIR / "data_quality_report.json")
     shutil.copy2(PROJECT_ROOT / "config" / "render.yaml", WEB_DATA_DIR / "render.yaml")
     proj = projection()
@@ -385,11 +463,60 @@ This project does not bundle Google Street View or other restricted map imagery 
             if geom is not None:
                 result.append({"id": feature["properties"].get("feature_id"), "properties": feature["properties"], "geometry": geom})
         return result
+    review_candidates_layer: list[dict[str, Any]] = []
+    cmab_subset_path = PROCESSED_DIR / "cmab_hangzhou_aoi.geojson"
+    registration = (enrichment.get("registration") or {}).get("chosen") or {}
+    if building_layer == "buildings_enriched" and cmab_subset_path.exists() and registration:
+        cmab_by_id = {
+            str(f["properties"].get("cmab_id")): f
+            for f in read_geojson(cmab_subset_path).get("features", [])
+        }
+        dx = float(registration.get("dx_m") or 0.0)
+        dy = float(registration.get("dy_m") or 0.0)
+        for feature in buildings:
+            props = feature["properties"]
+            candidate = props.get("cmab_review_candidate")
+            if props.get("cmab_match_status") != "manual_review" or not candidate:
+                continue
+            cmab_feature = cmab_by_id.get(str(candidate.get("cmab_id")))
+            if not cmab_feature:
+                continue
+            local_raw = _local_geometry_payload(cmab_feature, proj)
+            if not local_raw:
+                continue
+
+            def shift_coords(value: Any) -> Any:
+                if isinstance(value, (list, tuple)) and len(value) >= 2 and isinstance(value[0], (int, float)):
+                    return [round(float(value[0]) + dx, 3), round(float(value[1]) + dy, 3)]
+                return [shift_coords(item) for item in value]
+
+            review_candidates_layer.append(
+                {
+                    "id": f"review_{props.get('feature_id')}",
+                    "properties": {
+                        "feature_id": f"review_{props.get('feature_id')}",
+                        "osm_feature_id": props.get("feature_id"),
+                        "osm_source_id": props.get("source_id"),
+                        "osm_name": props.get("name"),
+                        "cmab_id": candidate.get("cmab_id"),
+                        "candidate_height_m": candidate.get("height_m"),
+                        "osm_height_m": props.get("height_m"),
+                        "osm_height_source": props.get("height_source"),
+                        "iou": candidate.get("iou"),
+                        "centre_distance_m": candidate.get("centre_distance_m"),
+                        "area_ratio_osm_over_cmab": candidate.get("area_ratio_osm_over_cmab"),
+                        "registration_dx_m": dx,
+                        "registration_dy_m": dy,
+                    },
+                    "geometry": {"type": local_raw["type"], "coordinates": shift_coords(local_raw["coordinates"])},
+                }
+            )
     viewer_payload = {
         "generated_at": utc_now(),
         "projection": "LOCAL_AEQD",
         "origin": area_config()["area"]["projection_origin"],
         "buildings_layer": building_layer,
+        "aoi_layer": aoi_layer,
         "layers": {
             "buildings": local_layer(building_layer, buildings),
             "roads": local_layer("roads"),
@@ -397,7 +524,8 @@ This project does not bundle Google Street View or other restricted map imagery 
             "trees": local_layer("trees"),
             "tree_rows": local_layer("tree_rows"),
             "route_centerline": local_layer("route_centerline"),
-            "aoi": local_layer("aoi") if (PROCESSED_DIR / "aoi.geojson").exists() else local_layer("aoi_draft"),
+            "aoi": local_layer(aoi_layer),
+            "review_candidates": review_candidates_layer,
         },
         "report": report,
     }

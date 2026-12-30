@@ -81,6 +81,9 @@ export type BaiduComparisonState = {
   buildingsVisible: boolean;
   roadsVisible: boolean;
   routeVisible: boolean;
+  viewCenterWgs84: [number, number];
+  viewBoundsWgs84: [number, number, number, number];
+  initialZoom: number;
 };
 
 const heightStyles: Record<string, { stroke: string; fill: string }> = {
@@ -102,6 +105,30 @@ function lineParts(geometry: GeoFeature["geometry"]): number[][][] {
   if (geometry.type === "LineString") return [geometry.coordinates];
   if (geometry.type === "MultiLineString") return geometry.coordinates;
   return [];
+}
+
+function collectLonLat(geometry: GeoFeature["geometry"], result: number[][]): void {
+  const visit = (value: any): void => {
+    if (!Array.isArray(value)) return;
+    if (value.length >= 2 && typeof value[0] === "number" && typeof value[1] === "number") {
+      result.push([value[0], value[1]]);
+      return;
+    }
+    for (const item of value) visit(item);
+  };
+  visit(geometry.coordinates);
+}
+
+function chooseInitialZoom(widthM: number, heightM: number): number {
+  const span = Math.max(widthM, heightM);
+  if (span <= 120) return 19;
+  if (span <= 220) return 18;
+  if (span <= 450) return 17;
+  if (span <= 900) return 16;
+  if (span <= 1800) return 15;
+  if (span <= 3500) return 14;
+  if (span <= 7000) return 13;
+  return 12;
 }
 
 export async function mountBaiduMap(container: HTMLElement): Promise<string> {
@@ -143,8 +170,6 @@ export async function mountBaiduMap(container: HTMLElement): Promise<string> {
   };
   container.innerHTML = "";
   const map = new BMapGL.Map(container);
-  const [centerLon, centerLat] = wgs84ToBd09(120.085, 30.275);
-  map.centerAndZoom(new BMapGL.Point(centerLon, centerLat), 15);
   map.enableScrollWheelZoom(true);
   const [buildings, roads, route] = await Promise.all([
     fetch("/data/buildings.geojson").then((r) => r.json()),
@@ -154,6 +179,22 @@ export async function mountBaiduMap(container: HTMLElement): Promise<string> {
   const buildingFeatures = buildings.features ?? [];
   const roadFeatures = roads.features ?? [];
   const routeFeatures = route.features ?? [];
+  const viewCoords: number[][] = [];
+  for (const feature of [...buildingFeatures, ...routeFeatures]) collectLonLat(feature.geometry, viewCoords);
+  if (!viewCoords.length) throw new Error("当前路线和建筑没有可用于地图适配的坐标");
+  const west = Math.min(...viewCoords.map(([lon]) => lon));
+  const east = Math.max(...viewCoords.map(([lon]) => lon));
+  const south = Math.min(...viewCoords.map(([, lat]) => lat));
+  const north = Math.max(...viewCoords.map(([, lat]) => lat));
+  const viewBoundsWgs84: [number, number, number, number] = [west, south, east, north];
+  const viewCenterWgs84: [number, number] = [(west + east) / 2, (south + north) / 2];
+  const midLatRad = (viewCenterWgs84[1] * Math.PI) / 180;
+  const widthM = (east - west) * 111320 * Math.cos(midLatRad);
+  const heightM = (north - south) * 110540;
+  const initialZoom = chooseInitialZoom(widthM, heightM);
+  const [centerLon, centerLat] = wgs84ToBd09(viewCenterWgs84[0], viewCenterWgs84[1]);
+  const initialCenterPoint = new BMapGL.Point(centerLon, centerLat);
+  map.centerAndZoom(initialCenterPoint, initialZoom);
   const cmabBuildings = buildingFeatures.filter((feature) => feature.properties?.height_source === "CMAB").length;
   const cmabPolygons = buildingFeatures
     .filter((feature) => feature.properties?.height_source === "CMAB")
@@ -194,11 +235,14 @@ export async function mountBaiduMap(container: HTMLElement): Promise<string> {
     buildingsVisible: controls.buildings.checked,
     roadsVisible: controls.roads.checked,
     routeVisible: controls.route.checked,
+    viewCenterWgs84,
+    viewBoundsWgs84,
+    initialZoom,
   });
 
   const syncSummary = (): void => {
     const state = getState();
-    const scope = state.cmabOnly ? `仅显示 CMAB 已采用建筑 ${state.cmabBuildings} 栋` : `OSM 建筑 ${state.buildingFeatures} 栋 / ${state.buildingPolygons} 个轮廓，道路 ${state.roadFeatures} 条`;
+    const scope = state.cmabOnly ? `仅显示 CMAB 来源建筑 ${state.cmabBuildings} 栋` : `建筑 ${state.buildingFeatures} 栋（含 CMAB 补充）/ ${state.buildingPolygons} 个轮廓，道路 ${state.roadFeatures} 条`;
     controls.summary.textContent = `${scope}；当前叠加 ${state.buildingOverlays} 个建筑轮廓、${state.roadOverlays} 条 OSM 道路。`;
   };
 
@@ -286,7 +330,7 @@ export async function mountBaiduMap(container: HTMLElement): Promise<string> {
   controls.cmabOnly.onchange = renderBuildings;
   controls.roads.onchange = renderRoads;
   controls.route.onchange = renderRoute;
-  controls.resetView.onclick = () => map.centerAndZoom(new BMapGL.Point(centerLon, centerLat), 15);
+  controls.resetView.onclick = () => map.centerAndZoom(initialCenterPoint, initialZoom);
 
   renderBuildings();
   renderRoads();

@@ -2,5 +2,19 @@
   "status": "approved",
   "candidate_length_m": 302.5,
   "source": "manual data/input/route_centerline.geojson",
-  "requires_manual_approval_flag": false
+  "requires_manual_approval_flag": false,
+  "geometry_validation": {
+    "valid": true,
+    "errors": [],
+    "checks": {
+      "computed_length_m": 302.5,
+      "recorded_length_m": 302.5,
+      "start_endpoint_distance_m": 0.0,
+      "end_endpoint_distance_m": 0.0,
+      "snap_tolerance_m": 30.0,
+      "within_configured_bbox": true,
+      "starts_at_configured_start": true,
+      "ends_at_configured_end": true
+    }
+  }
 }

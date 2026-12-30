@@ -1,13 +1,31 @@
 {
   "project": "Wensan3D",
   "stage": "P1",
-  "generated_at": "2026-12-30T12:51:00+00:00",
+  "generated_at": "2026-12-30T13:46:46+00:00",
   "status": "warning",
   "buildings_layer": "buildings_enriched",
   "route": {
     "status": "approved",
     "length_m": 302.5,
-    "approved": true
+    "approved": true,
+    "route_sha256": "beceafc22b5bc57c438280c2051a6d628b51fe9f08ad4f60488010ae4f0f39a6",
+    "aoi_route_id": "route-beceafc22b5b",
+    "aoi_sha256": "8df339c3524975364b7175d671960b6a52bb282f03a1a93dc1ec681f70d5165e",
+    "aoi_version_id": "aoi-8df339c35249",
+    "official_aoi_valid": true,
+    "official_aoi_reasons": []
+  },
+  "enriched_data": {
+    "layer": "buildings_enriched",
+    "fingerprints_verified": true,
+    "rejection_reasons": [],
+    "expected": {
+      "base_buildings_sha256": "075dc97f0317a7c7481240d62646b95d58a4f1459ff20df7e12b73919f544869",
+      "cmab_subset_sha256": "f40b92c7e4e9084121fef32466f481e5f7e670f3a15397c630db529e5b5826d2",
+      "aoi_sha256": "8df339c3524975364b7175d671960b6a52bb282f03a1a93dc1ec681f70d5165e",
+      "enriched_sha256": "aa715527e78e999d912b7e3cd553f50eb1a7e70347fd4f00debbc4fa24ad623f",
+      "generated_at": "2026-12-30T13:41:41+00:00"
+    }
   },
   "counts": {
     "buildings": 105,
@@ -17,7 +35,7 @@
     "target_road_segments": 7,
     "green_areas": 2,
     "trees": 0,
-    "tree_rows": 4
+    "tree_rows": 0
   },
   "areas": {
     "building_footprint_m2": 56884.57,
@@ -51,7 +69,7 @@
     "height_is_estimated": true,
     "matches": {
       "osm_buildings": 99,
-      "cmab_aoi_features": 918,
+      "cmab_aoi_features": 186,
       "candidate_pairs": 86,
       "auto_accepted": 39,
       "manual_review": 47,
@@ -82,9 +100,134 @@
       "area_ratio_max": 1.261
     },
     "registration": {
-      "dx_m": 0.0,
-      "dy_m": -8.0
+      "chosen": {
+        "dx_m": 0.0,
+        "dy_m": -8.0
+      },
+      "validation": {
+        "mode": "control_point_registration_with_holdout_evaluation",
+        "control": {
+          "count": 12,
+          "auto": 8,
+          "review": 3,
+          "unmatched": 1,
+          "coverage": 0.9167,
+          "best_iou_median": 0.6862
+        },
+        "holdout": {
+          "count": 87,
+          "auto": 31,
+          "review": 44,
+          "unmatched": 12,
+          "coverage": 0.8621,
+          "best_iou_median": 0.5975
+        },
+        "all": {
+          "count": 99,
+          "auto": 39,
+          "review": 47,
+          "unmatched": 13,
+          "coverage": 0.8687,
+          "best_iou_median": 0.6069
+        }
+      },
+      "control_point_selection": {
+        "method": "regular_large_footprints_spread_along_route_before_cmab_matching",
+        "criteria": {
+          "min_area_m2": 250.0,
+          "min_convexity": 0.88,
+          "max_controls": 12
+        },
+        "osm_feature_ids": [
+          "osm_building_way_29174238",
+          "osm_building_way_29174271",
+          "osm_building_way_29174299",
+          "osm_building_way_29174320",
+          "osm_building_way_29174761",
+          "osm_building_way_29174764",
+          "osm_building_way_29174771",
+          "osm_building_way_29174971",
+          "osm_building_way_29174982",
+          "osm_building_way_29174989",
+          "osm_building_way_29175039",
+          "osm_building_way_89567798"
+        ]
+      }
     },
+    "near_threshold_auto_matches": [
+      {
+        "osm_feature_id": "osm_building_way_29174237",
+        "osm_id": "29174237",
+        "cmab_id": "30106",
+        "iou": 0.7197,
+        "centre_distance_m": 4.88,
+        "cmab_height_m": 6.33,
+        "review_recommendation": "manual_spot_check_near_auto_threshold"
+      },
+      {
+        "osm_feature_id": "osm_building_way_29174323",
+        "osm_id": "29174323",
+        "cmab_id": "30065",
+        "iou": 0.6774,
+        "centre_distance_m": 2.15,
+        "cmab_height_m": 6.84,
+        "review_recommendation": "manual_spot_check_near_auto_threshold"
+      },
+      {
+        "osm_feature_id": "osm_building_way_154108891",
+        "osm_id": "154108891",
+        "cmab_id": "30127",
+        "iou": 0.6764,
+        "centre_distance_m": 0.75,
+        "cmab_height_m": 14.67,
+        "review_recommendation": "manual_spot_check_near_auto_threshold"
+      },
+      {
+        "osm_feature_id": "osm_building_way_29174781",
+        "osm_id": "29174781",
+        "cmab_id": "29070",
+        "iou": 0.6731,
+        "centre_distance_m": 2.37,
+        "cmab_height_m": 14.55,
+        "review_recommendation": "manual_spot_check_near_auto_threshold"
+      },
+      {
+        "osm_feature_id": "osm_building_way_29174269",
+        "osm_id": "29174269",
+        "cmab_id": "30103",
+        "iou": 0.6647,
+        "centre_distance_m": 3.06,
+        "cmab_height_m": 15.9,
+        "review_recommendation": "manual_spot_check_near_auto_threshold"
+      },
+      {
+        "osm_feature_id": "osm_building_way_29174780",
+        "osm_id": "29174780",
+        "cmab_id": "29076",
+        "iou": 0.6615,
+        "centre_distance_m": 3.08,
+        "cmab_height_m": 15.77,
+        "review_recommendation": "manual_spot_check_near_auto_threshold"
+      },
+      {
+        "osm_feature_id": "osm_building_way_29174989",
+        "osm_id": "29174989",
+        "cmab_id": "29112",
+        "iou": 0.656,
+        "centre_distance_m": 0.66,
+        "cmab_height_m": 3.0,
+        "review_recommendation": "manual_spot_check_near_auto_threshold"
+      },
+      {
+        "osm_feature_id": "osm_building_way_29174248",
+        "osm_id": "29174248",
+        "cmab_id": "30093",
+        "iou": 0.6501,
+        "centre_distance_m": 2.76,
+        "cmab_height_m": 10.87,
+        "review_recommendation": "manual_spot_check_near_auto_threshold"
+      }
+    ],
     "supplemental_buildings": [
       {
         "feature_id": "cmab_supplement_29111_29114",
@@ -156,7 +299,7 @@
     "1 栋建筑几何经过修复，详见 issues.json"
   ],
   "limitations": [
-    "CMAB V5 heights (45 buildings) are machine-learning estimates, not official as-built survey or LiDAR measurements; they remain unverified (confidence B).",
+    "CMAB V5 heights (45 buildings) are machine-learning estimates, not official as-built survey or LiDAR measurements; they remain unverified (confidence B/C).",
     "Supplemental JinDu Xincheng footprints are also machine-learning-derived from CMAB because OSM lacks those geometries; Baidu Maps was used only to review building identity labels, not to extract outlines or heights.",
     "JinDu Xincheng building 23 has no complete footprint in OSM or CMAB. Its displayed footprint is a low-confidence convex-hull proxy fused from two adjacent CMAB fragments (area-weighted height, geometry grade D); it is not a surveyed or source-complete outline.",
     "The CMAB registration translation is an empirical matching calibration; it is never written back to the source CMAB footprint subset.",

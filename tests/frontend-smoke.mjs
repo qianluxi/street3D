@@ -1,12 +1,16 @@
 // Run while the P1 viewer is live:
 //   node wensan3d/tests/frontend-smoke.mjs http://127.0.0.1:5425/
 import { chromium } from "playwright";
+import { fileURLToPath } from "node:url";
 
 const url = process.argv[2] ?? "http://127.0.0.1:5425/";
-const browser = await chromium.launch({
-  channel: process.env.CHROME_CHANNEL ?? "chrome",
+const launchOptions = {
+  headless: true,
   args: ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=d3d11"],
-});
+};
+if (process.env.CHROME_CHANNEL) launchOptions.channel = process.env.CHROME_CHANNEL;
+else if (!process.env.CI) launchOptions.channel = "chrome";
+const browser = await chromium.launch(launchOptions);
 const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
 const issues = [];
 page.on("pageerror", (error) => issues.push(error.message));
@@ -27,6 +31,15 @@ const buildingCounts = await page.evaluate(() => ({
 const cmabProperty = await page.evaluate(() => window.__wensan3d.cmabPropertyText());
 const supplementalProperty = await page.evaluate(() => window.__wensan3d.cmabPropertyText("cmab_supplement_29115"));
 const compositeProperty = await page.evaluate(() => window.__wensan3d.cmabPropertyText("cmab_supplement_29111_29114"));
+const reviewCount = await page.evaluate(() => window.__wensan3d.reviewCandidateCount);
+await page.locator("#review-mode").click();
+await page.waitForTimeout(100);
+const reviewText = (await page.locator("#review-details").textContent()) ?? "";
+const reviewProgress = (await page.locator("#review-progress").textContent()) ?? "";
+const reviewState = await page.evaluate(() => window.__wensan3d.reviewState());
+await page.locator("#review-locate").click();
+await page.waitForTimeout(100);
+await page.locator("#review-mode").click();
 await page.locator('input[data-layer="roads"]').click();
 await page.locator('button[data-view="street"]').click();
 await page.waitForTimeout(200);
@@ -41,7 +54,7 @@ for (const point of points.slice(0, 40)) {
   propertyPanel = (await page.locator("#properties").textContent()) ?? "";
   if (propertyPanel.includes("Building ID")) break;
 }
-await page.screenshot({ path: new URL("../reports/viewer_screenshot.png", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1") });
+await page.screenshot({ path: fileURLToPath(new URL("../reports/viewer_screenshot.png", import.meta.url)) });
 let baiduState = "disabled-no-ak";
 let baiduInitial = null;
 let baiduCmabOnly = null;
@@ -87,6 +100,10 @@ if (!baiduDisabled) {
     baiduInitial.buildingOverlays === baiduInitial.buildingPolygons &&
     baiduInitial.roadOverlays >= baiduInitial.roadFeatures &&
     baiduInitial.routeOverlays === 1 &&
+    Math.abs(baiduInitial.viewCenterWgs84[0] - 120.105) < 0.01 &&
+    Math.abs(baiduInitial.viewCenterWgs84[1] - 30.278) < 0.015 &&
+    baiduInitial.initialZoom >= 14 &&
+    baiduInitial.initialZoom <= 18 &&
     baiduOpacity.overlayOpacity === 0.65 &&
     baiduCmabOnly.buildingOverlays === baiduInitial.cmabPolygons &&
     baiduCmabOnly.buildingOverlays >= report.height.cmab_ml_estimated &&
@@ -110,6 +127,12 @@ const ok =
   compositeProperty.includes("名称: 金都新城23幢") &&
   compositeProperty.includes("凸包近似合成") &&
   compositeProperty.includes("面积加权平均（C级") &&
+  reviewCount === report.height.cmab_manual_review &&
+  reviewState.open === true &&
+  reviewState.count === reviewCount &&
+  reviewText.includes("CMAB 候选") &&
+  reviewText.includes("匹配指标: IoU") &&
+  reviewProgress.startsWith(`1 / ${reviewCount}`) &&
   propertyPanel.includes("Building ID") &&
   (baiduDisabled || baiduState === "loaded") &&
   issues.length === 0;
@@ -120,6 +143,10 @@ console.log(JSON.stringify({
   sourceCounts,
   cmabFromReport: report.height.cmab_ml_estimated,
   supplementalFromReport: report.height.cmab_supplemental_osm_missing,
+  reviewCount,
+  reviewProgress,
+  reviewState: { open: reviewState.open, count: reviewState.count, decisionCount: reviewState.decisionCount },
+  reviewText: reviewText.slice(0, 420),
   baiduDisabled,
   baiduState,
   baiduInitial,

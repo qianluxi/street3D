@@ -1,10 +1,24 @@
 {
-  "processed_at": "2026-12-29T15:00:41+00:00",
+  "processed_at": "2026-12-30T13:41:22+00:00",
   "route": {
     "status": "approved",
     "candidate_length_m": 302.5,
     "source": "manual data/input/route_centerline.geojson",
-    "requires_manual_approval_flag": false
+    "requires_manual_approval_flag": false,
+    "geometry_validation": {
+      "valid": true,
+      "errors": [],
+      "checks": {
+        "computed_length_m": 302.5,
+        "recorded_length_m": 302.5,
+        "start_endpoint_distance_m": 0.0,
+        "end_endpoint_distance_m": 0.0,
+        "snap_tolerance_m": 30.0,
+        "within_configured_bbox": true,
+        "starts_at_configured_start": true,
+        "ends_at_configured_end": true
+      }
+    }
   },
   "buildings": {
     "count": 99,
@@ -26,7 +40,9 @@
   },
   "roads": {
     "count": 28,
-    "target_road_segments": 7
+    "target_road_segments": 7,
+    "width_explicit": 0,
+    "width_estimated": 28
   },
   "green_areas": {
     "count": 2,
@@ -34,6 +50,6 @@
   },
   "trees": {
     "point_count": 0,
-    "tree_row_count": 4
+    "tree_row_count": 0
   }
 }

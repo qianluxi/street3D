@@ -33,7 +33,7 @@ ground.position.y = -0.05;
 scene.add(ground);
 
 const groups: Record<string, THREE.Group> = {};
-for (const name of ["buildings", "roads", "green_areas", "trees", "tree_rows", "route_centerline", "aoi"]) {
+for (const name of ["buildings", "roads", "green_areas", "trees", "tree_rows", "route_centerline", "aoi", "review_candidates"]) {
   groups[name] = new THREE.Group();
   groups[name].name = name;
   scene.add(groups[name]);
@@ -198,6 +198,51 @@ function addAoi(features: SceneFeature[]): void {
   }
 }
 
+const reviewObjects = new Map<string, THREE.Group>();
+
+function addReviewCandidates(features: SceneFeature[]): void {
+  const fillMaterial = new THREE.MeshBasicMaterial({
+    color: "#d9488f",
+    transparent: true,
+    opacity: 0.18,
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const lineMaterial = new THREE.LineBasicMaterial({
+    color: "#c2186c",
+    transparent: true,
+    opacity: 0.95,
+    depthTest: false,
+  });
+  for (const feature of features) {
+    const osmFeatureId = String(feature.properties.osm_feature_id ?? "");
+    if (!osmFeatureId) continue;
+    const group = new THREE.Group();
+    group.name = `review_${osmFeatureId}`;
+    for (const rings of polygonParts(feature.geometry)) {
+      const shape = shapeFromRings(rings);
+      if (!shape) continue;
+      const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), fillMaterial);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = 0.45;
+      mesh.renderOrder = 20;
+      group.add(mesh);
+      const outer = rings[0];
+      if (outer?.length) {
+        const points = outer.map(([east, north]) => new THREE.Vector3(east, 0.5, -north));
+        const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), lineMaterial);
+        outline.renderOrder = 21;
+        group.add(outline);
+      }
+    }
+    group.visible = false;
+    reviewObjects.set(osmFeatureId, group);
+    groups.review_candidates.add(group);
+  }
+  groups.review_candidates.visible = false;
+}
+
 function updateStats(report: Record<string, any>): void {
   const stats = document.getElementById("stats")!;
   const enrichment = report.height_enrichment ?? {};
@@ -336,6 +381,126 @@ baiduButton.addEventListener("click", async () => {
 });
 offlineButton.addEventListener("click", () => baiduPanel.classList.remove("visible"));
 
+const reviewButton = document.getElementById("review-mode") as HTMLButtonElement;
+const reviewPanel = document.getElementById("review-panel") as HTMLElement;
+const reviewProgress = document.getElementById("review-progress")!;
+const reviewDetails = document.getElementById("review-details")!;
+const reviewNote = document.getElementById("review-note") as HTMLInputElement;
+const reviewStatus = document.getElementById("review-status")!;
+let reviewCandidates: SceneFeature[] = [];
+let reviewDecisions: Record<string, Record<string, any>> = {};
+let reviewIndex = 0;
+let reviewOpen = false;
+
+function reviewCandidateProps(): Record<string, any> | null {
+  return reviewCandidates[reviewIndex]?.properties ?? null;
+}
+
+function updateReviewPanel(): void {
+  const candidate = reviewCandidateProps();
+  if (!candidate) {
+    reviewProgress.textContent = "当前没有待复核候选";
+    reviewDetails.textContent = "";
+    return;
+  }
+  const osmFeatureId = String(candidate.osm_feature_id ?? "");
+  const osm = sceneData.layers.buildings.find((feature) => feature.properties.feature_id === osmFeatureId)?.properties ?? {};
+  const decision = reviewDecisions[osmFeatureId]?.decision ?? "pending";
+  const decisionLabel: Record<string, string> = { pending: "待定", accepted: "已接受候选高度", rejected: "已拒绝候选" };
+  const counts = { accepted: 0, rejected: 0, pending: 0 };
+  for (const item of reviewCandidates) {
+    const key = String(item.properties.osm_feature_id ?? "");
+    const state = reviewDecisions[key]?.decision ?? "pending";
+    counts[(state in counts ? state : "pending") as keyof typeof counts] += 1;
+  }
+  reviewProgress.textContent = `${reviewIndex + 1} / ${reviewCandidates.length} · 已接受 ${counts.accepted} · 已拒绝 ${counts.rejected} · 待定 ${counts.pending}`;
+  reviewDetails.textContent = [
+    `OSM 建筑: ${osm.name ?? osmFeatureId}`,
+    `OSM feature: ${osmFeatureId}`,
+    `当前高度: ${osm.height_m ?? "未知"} m（${osm.height_source ?? "unknown"}）`,
+    `CMAB 候选: ${candidate.cmab_id} · ${Number(candidate.candidate_height_m).toFixed(2)} m`,
+    `匹配指标: IoU ${candidate.iou} · 质心距 ${candidate.centre_distance_m} m · 面积比 ${candidate.area_ratio_osm_over_cmab}`,
+    `配准平移: dx ${candidate.registration_dx_m} m · dy ${candidate.registration_dy_m} m`,
+    `粉色轮廓: 配准后的 CMAB 候选；当前判定: ${decisionLabel[decision] ?? decision}`,
+  ].join("\n");
+  reviewNote.value = String(reviewDecisions[osmFeatureId]?.note ?? "");
+  for (const [key, object] of reviewObjects) object.visible = reviewOpen && key === osmFeatureId;
+  groups.review_candidates.visible = reviewOpen;
+}
+
+function locateReviewCandidate(): void {
+  const candidate = reviewCandidateProps();
+  if (!candidate) return;
+  const object = reviewObjects.get(String(candidate.osm_feature_id));
+  if (!object) return;
+  const box = new THREE.Box3().setFromObject(object);
+  const center = box.getCenter(new THREE.Vector3());
+  controls.target.set(center.x, 0, center.z);
+  camera.position.set(center.x + 85, 70, center.z + 85);
+  camera.updateProjectionMatrix();
+  controls.update();
+}
+
+async function loadReviewDecisions(): Promise<void> {
+  try {
+    const response = await fetch("/__wensan_review", { cache: "no-store" });
+    if (!response.ok) return;
+    const document = await response.json();
+    reviewDecisions = document.decisions ?? {};
+  } catch {
+    reviewDecisions = {};
+  }
+}
+
+async function recordReviewDecision(decision: "accepted" | "rejected" | "pending"): Promise<void> {
+  const candidate = reviewCandidateProps();
+  if (!candidate) return;
+  reviewStatus.textContent = "正在保存复核结果…";
+  try {
+    const response = await fetch("/__wensan_review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        osm_feature_id: candidate.osm_feature_id,
+        cmab_id: candidate.cmab_id,
+        decision,
+        candidate_height_m: candidate.candidate_height_m,
+        osm_height_m: candidate.osm_height_m,
+        iou: candidate.iou,
+        centre_distance_m: candidate.centre_distance_m,
+        note: reviewNote.value,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.error ?? "save_failed");
+    reviewDecisions = result.document.decisions ?? {};
+    reviewStatus.textContent = "复核结果已写入独立审核文件；未修改高度数据。";
+    if (decision !== "pending" && reviewIndex < reviewCandidates.length - 1) reviewIndex += 1;
+    updateReviewPanel();
+  } catch (error) {
+    reviewStatus.textContent = `保存失败: ${String(error)}`;
+  }
+}
+
+reviewButton.addEventListener("click", () => {
+  reviewOpen = !reviewOpen;
+  reviewPanel.hidden = !reviewOpen;
+  reviewButton.textContent = reviewOpen ? "关闭复核" : `CMAB 复核 (${reviewCandidates.length})`;
+  updateReviewPanel();
+});
+document.getElementById("review-prev")!.addEventListener("click", () => {
+  reviewIndex = (reviewIndex - 1 + reviewCandidates.length) % Math.max(1, reviewCandidates.length);
+  updateReviewPanel();
+});
+document.getElementById("review-next")!.addEventListener("click", () => {
+  reviewIndex = (reviewIndex + 1) % Math.max(1, reviewCandidates.length);
+  updateReviewPanel();
+});
+document.getElementById("review-locate")!.addEventListener("click", locateReviewCandidate);
+document.getElementById("review-accept")!.addEventListener("click", () => void recordReviewDecision("accepted"));
+document.getElementById("review-reject")!.addEventListener("click", () => void recordReviewDecision("rejected"));
+document.getElementById("review-pending")!.addEventListener("click", () => void recordReviewDecision("pending"));
+
 function resize(): void {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
@@ -359,6 +524,12 @@ async function boot(): Promise<void> {
   addTrees(sceneData.layers.trees, sceneData.layers.tree_rows);
   addRibbons(sceneData.layers.route_centerline, groups.route_centerline, 5, "#d65d3a");
   addAoi(sceneData.layers.aoi);
+  reviewCandidates = sceneData.layers.review_candidates ?? [];
+  addReviewCandidates(reviewCandidates);
+  await loadReviewDecisions();
+  reviewButton.disabled = reviewCandidates.length === 0;
+  reviewButton.textContent = `CMAB 复核 (${reviewCandidates.length})`;
+  updateReviewPanel();
   updateStats(sceneData.report);
   groups.aoi.visible = false;
   resize();
@@ -370,6 +541,16 @@ async function boot(): Promise<void> {
     groups,
     buildingCount: sceneData.layers.buildings.length,
     buildingMeshCount: hitMeshes.length,
+    reviewCandidateCount: reviewCandidates.length,
+    reviewState() {
+      return {
+        open: reviewOpen,
+        index: reviewIndex,
+        count: reviewCandidates.length,
+        candidate: reviewCandidateProps(),
+        decisionCount: Object.keys(reviewDecisions).length,
+      };
+    },
     buildingSourceCounts: sceneData.layers.buildings.reduce<Record<string, number>>((counts, feature) => {
       const source = String(feature.properties.height_source ?? "unknown");
       counts[source] = (counts[source] ?? 0) + 1;
