@@ -6,6 +6,7 @@ import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const url = process.argv[2] ?? "http://127.0.0.1:5425/";
+const visualQaDir = fileURLToPath(new URL("../reports/visual_qa/", import.meta.url));
 if (process.env.WENSAN_REVIEW_FILE) {
   const scene = JSON.parse(await readFile(fileURLToPath(new URL("../web/public/data/viewer_scene.json", import.meta.url)), "utf-8"));
   const candidate = scene.layers.review_candidates[0].properties;
@@ -138,6 +139,82 @@ const persistedOk =
   reviewProgressReloaded.includes("已排除 1") &&
   reviewProgressReloaded.includes("待定 45") &&
   reviewProgressReloaded.includes("历史版本记录 1");
+
+await mkdir(visualQaDir, { recursive: true });
+await page.locator('button[data-view="bird"]').click();
+await page.waitForTimeout(450);
+const dataModeBirdPath = path.join(visualQaDir, "01_data_mode_bird.png");
+await page.screenshot({ path: dataModeBirdPath });
+const dataModeState = await page.evaluate(() => window.__wensan3d.getRenderState());
+await page.locator('[data-render-profile="street"]').click();
+await page.waitForTimeout(750);
+const streetModeState = await page.evaluate(() => window.__wensan3d.getRenderState());
+const renderProfileNote = (await page.locator("#render-profile-note").textContent()) ?? "";
+const renderMetricsText = (await page.locator("#render-metrics").textContent()) ?? "";
+const streetModeBirdPath = path.join(visualQaDir, "02_street_mode_bird.png");
+await page.screenshot({ path: streetModeBirdPath });
+await page.locator('button[data-view="detail"]').click();
+await page.waitForTimeout(450);
+const streetModeDetailPath = path.join(visualQaDir, "03_street_mode_detail.png");
+await page.screenshot({ path: streetModeDetailPath });
+await page.locator('button[data-view="street"]').click();
+await page.waitForTimeout(350);
+const streetModeStreetPath = path.join(visualQaDir, "04_street_mode_street.png");
+await page.screenshot({ path: streetModeStreetPath });
+await page.locator('button[data-view="bird"]').click();
+await page.waitForTimeout(400);
+await page.locator("#show-unknown-preview").uncheck();
+await page.waitForTimeout(120);
+const hiddenUnknownMeshes = await page.evaluate(() => window.__wensan3d.groups.buildings.children.filter((mesh) => !mesh.visible).length);
+const unknownOffState = await page.evaluate(() => window.__wensan3d.getRenderState());
+await page.locator("#show-unknown-preview").check();
+await page.waitForTimeout(120);
+const hiddenUnknownMeshesRestored = await page.evaluate(() => window.__wensan3d.groups.buildings.children.filter((mesh) => !mesh.visible).length);
+const unknownOnState = await page.evaluate(() => window.__wensan3d.getRenderState());
+await page.locator('[data-render-profile="data"]').click();
+await page.waitForTimeout(120);
+const dataModeRestoredState = await page.evaluate(() => window.__wensan3d.getRenderState());
+await page.locator('[data-render-profile="street"]').click();
+await page.waitForTimeout(120);
+const streetModeRestoredState = await page.evaluate(() => window.__wensan3d.getRenderState());
+const sourceCountsAfterProfiles = await page.evaluate(() => window.__wensan3d.buildingSourceCounts);
+const dataModeImage = await readFile(dataModeBirdPath);
+const streetModeImage = await readFile(streetModeBirdPath);
+const visualDetailMeta = await page.evaluate(() => window.__wensan3d.groups.visual_detail.userData);
+const visualProfileOk =
+  dataModeState.profile === "data" &&
+  dataModeState.visualDetailVisible === false &&
+  dataModeState.windowInstances > 0 &&
+  dataModeState.windowInstances <= 5500 &&
+  dataModeState.balconyInstances > 0 &&
+  dataModeState.parapetInstances > 0 &&
+  dataModeState.unknownOutlineInstances === 59 &&
+  dataModeState.detailCounts.minimal === 59 &&
+  dataModeState.detailCounts.low_detail === 6 &&
+  dataModeState.detailCounts.floors_known === 1 &&
+  dataModeState.detailCounts.generic === 39 &&
+  streetModeState.profile === "street" &&
+  streetModeState.visualDetailVisible === true &&
+  streetModeState.shadows === true &&
+  streetModeState.drawCalls > 0 &&
+  streetModeState.triangles > 0 &&
+  renderProfileNote.includes("程序化视觉表现") &&
+  renderMetricsText.startsWith("性能指标：") &&
+  !renderMetricsText.includes("等待") &&
+  hiddenUnknownMeshes === 59 &&
+  unknownOffState.unknownPreviewVisible === false &&
+  hiddenUnknownMeshesRestored === 0 &&
+  unknownOnState.unknownPreviewVisible === true &&
+  dataModeRestoredState.profile === "data" &&
+  dataModeRestoredState.visualDetailVisible === false &&
+  streetModeRestoredState.profile === "street" &&
+  streetModeRestoredState.visualDetailVisible === true &&
+  JSON.stringify(sourceCountsAfterProfiles) === JSON.stringify(sourceCounts) &&
+  visualDetailMeta.visualOnly === true &&
+  visualDetailMeta.visualOrigin === "procedural_street_profile" &&
+  visualDetailMeta.modifiesAuthoritativeData === false &&
+  !dataModeImage.equals(streetModeImage);
+
 await page.locator('input[data-layer="roads"]').click();
 await page.locator('button[data-view="street"]').click();
 await page.waitForTimeout(200);
@@ -230,6 +307,7 @@ const ok =
   compositeProperty.includes("名称: 金都新城23幢") &&
   compositeProperty.includes("凸包近似合成") &&
   compositeProperty.includes("面积加权平均（C级") &&
+  visualProfileOk &&
   reviewCount === report.height.cmab_manual_review &&
   persistedOk &&
   propertyPanel.includes("Building ID") &&
@@ -241,6 +319,34 @@ console.log(JSON.stringify({
   buildingCounts,
   renderInfo,
   treeInstanceCount,
+  visualProfileOk,
+  visualDiagnostics: {
+    dataProfile: dataModeState.profile,
+    streetProfile: streetModeState.profile,
+    visualDetailVisible: streetModeState.visualDetailVisible,
+    windowInstances: streetModeState.windowInstances,
+    balconyInstances: streetModeState.balconyInstances,
+    parapetInstances: streetModeState.parapetInstances,
+    rooftopEquipmentInstances: streetModeState.rooftopEquipmentInstances,
+    unknownOutlineInstances: streetModeState.unknownOutlineInstances,
+    detailCounts: streetModeState.detailCounts,
+    fps: streetModeState.fps,
+    drawCalls: streetModeState.drawCalls,
+    triangles: streetModeState.triangles,
+    unknownPreviewVisible: streetModeState.unknownPreviewVisible,
+    hiddenUnknownMeshes,
+    hiddenUnknownMeshesRestored,
+    profileNote: renderProfileNote,
+    metrics: renderMetricsText,
+    screenshotsDiffer: !dataModeImage.equals(streetModeImage),
+    visualDetailMeta,
+    screenshots: [
+      "reports/visual_qa/01_data_mode_bird.png",
+      "reports/visual_qa/02_street_mode_bird.png",
+      "reports/visual_qa/03_street_mode_detail.png",
+      "reports/visual_qa/04_street_mode_street.png",
+    ],
+  },
   sourceCounts,
   cmabFromReport: report.height.cmab_ml_estimated,
   supplementalFromReport: report.height.cmab_identity_reviewed_supplements,

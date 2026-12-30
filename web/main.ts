@@ -10,6 +10,26 @@ type ScenePayload = {
   report: Record<string, any>;
   aoi_version_id?: string;
 };
+type RenderProfile = "data" | "street";
+type DetailLevel = "minimal" | "low_detail" | "generic" | "floors_known" | "full";
+type BuildingCategory = "residential" | "commercial" | "public" | "generic";
+type BuildingPart = {
+  featureId: string;
+  props: Record<string, any>;
+  mesh: THREE.Mesh;
+  rings: number[][][];
+  height: number;
+  detailLevel: DetailLevel;
+  category: BuildingCategory;
+  streetMaterials: [THREE.Material, THREE.Material];
+  dataMaterials: [THREE.Material, THREE.Material];
+};
+type BuildingRecord = {
+  featureId: string;
+  props: Record<string, any>;
+  parts: BuildingPart[];
+  outline?: THREE.LineSegments;
+};
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -29,7 +49,7 @@ controls.maxPolarAngle = Math.PI * 0.495;
 scene.add(new THREE.HemisphereLight("#f7f4e8", "#52655e", 1.75));
 const sun = new THREE.DirectionalLight("#fff3d9", 2.7);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.bias = -0.00035;
 sun.shadow.normalBias = 0.035;
 scene.add(sun);
@@ -81,7 +101,7 @@ ground.receiveShadow = true;
 scene.add(ground);
 
 const groups: Record<string, THREE.Group> = {};
-for (const name of ["buildings", "roads", "green_areas", "trees", "tree_rows", "route_centerline", "aoi", "review_candidates"]) {
+for (const name of ["buildings", "roads", "green_areas", "trees", "tree_rows", "route_centerline", "aoi", "review_candidates", "visual_detail"]) {
   groups[name] = new THREE.Group();
   groups[name].name = name;
   scene.add(groups[name]);
@@ -100,7 +120,63 @@ const buildingMaterials = {
   estimated_from_floors: facadePair("#6590a2", "#4b7180"),
   unknown: facadePair("#a7a7a2", "#828783"),
 };
+const streetPalettes: Record<BuildingCategory | "unknown" | "lowDetail", Array<{ wall: THREE.MeshStandardMaterial; roof: THREE.MeshStandardMaterial }>> = {
+  residential: [
+    facadePair("#d8cbb8", "#746d64"),
+    facadePair("#d4c7b6", "#6f6960"),
+    facadePair("#cfc4b1", "#797268"),
+  ],
+  commercial: [
+    facadePair("#9caab1", "#4f5a5e"),
+    facadePair("#a8b2b4", "#50595b"),
+    facadePair("#8f9fa7", "#475156"),
+  ],
+  public: [
+    facadePair("#cdbb9f", "#776a59"),
+    facadePair("#c8b598", "#716555"),
+    facadePair("#d2bea4", "#7a6d5c"),
+  ],
+  generic: [
+    facadePair("#c3c4bb", "#6d706b"),
+    facadePair("#babdb5", "#696c67"),
+    facadePair("#c8c8be", "#72746f"),
+  ],
+  unknown: [facadePair("#9da09b", "#757a76")],
+  lowDetail: [facadePair("#b4b1a8", "#797770")],
+};
+const buildingRecords = new Map<string, BuildingRecord>();
+const renderDiagnostics = {
+  profile: "data" as RenderProfile,
+  shadows: true,
+  shadowType: 2,
+  toneMapping: 0,
+  facadeMaterial: "MeshStandardMaterial",
+  skyShader: true,
+  clusteredTreeCanopy: true,
+  visualDetailVisible: false,
+  windowInstances: 0,
+  balconyInstances: 0,
+  parapetInstances: 0,
+  rooftopEquipmentInstances: 0,
+  unknownOutlineInstances: 0,
+  fps: 0,
+  drawCalls: 0,
+  triangles: 0,
+  geometries: 0,
+  textures: 0,
+  unknownPreviewVisible: true,
+  detailCounts: {} as Record<DetailLevel, number>,
+};
+let renderProfile: RenderProfile = "data";
+let showUnknownPreview = true;
 const hitMeshes: THREE.Mesh[] = [];
+const unknownOutlineMaterial = new THREE.LineDashedMaterial({
+  color: "#c98b2e",
+  dashSize: 1.25,
+  gapSize: 0.7,
+  transparent: true,
+  opacity: 0.95,
+});
 let sceneData: ScenePayload;
 let bounds = new THREE.Box3();
 
@@ -131,11 +207,50 @@ function shapeFromRings(rings: number[][][]): THREE.Shape | null {
   return shape;
 }
 
+function visualHash(text: string): number {
+  let value = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    value ^= text.charCodeAt(i);
+    value = Math.imul(value, 16777619);
+  }
+  return value >>> 0;
+}
+
+function buildingCategory(props: Record<string, any>): BuildingCategory {
+  const type = String(props.building_type ?? "yes").toLowerCase();
+  if (/^(residential|apartments|house|detached|dormitory|terrace|bungalow|hut)$/.test(type)) return "residential";
+  if (/^(commercial|retail|office|supermarket|kiosk|hotel|industrial|warehouse)$/.test(type)) return "commercial";
+  if (/^(school|university|college|kindergarten|hospital|civic|public|government|library|museum|train_station|sports_hall)$/.test(type)) return "public";
+  return "generic";
+}
+
+function buildingDetailLevel(props: Record<string, any>): DetailLevel {
+  if (props.height_source === "unknown") return "minimal";
+  if (props.geometry_is_approximate || props.is_supplemental) return "low_detail";
+  if (props.height_source === "authorized_source" || props.height_source === "source_height") {
+    return Number(props.floors_above_ground) > 0 ? "full" : "generic";
+  }
+  if (props.height_source === "estimated_from_floors" && Number(props.floors_above_ground) > 0) return "floors_known";
+  return "generic";
+}
+
+function streetMaterialsFor(category: BuildingCategory, detailLevel: DetailLevel, featureId: string) {
+  if (detailLevel === "minimal") return streetPalettes.unknown[0];
+  if (detailLevel === "low_detail") return streetPalettes.lowDetail[0];
+  const palette = streetPalettes[category];
+  return palette[visualHash(featureId) % palette.length];
+}
+
 function addBuildings(features: SceneFeature[]): void {
   for (const feature of features) {
     const props = feature.properties;
+    const featureId = String(props.feature_id);
     const height = Number(props.display_height_m || 9);
     const materialSet = buildingMaterials[(props.height_source as keyof typeof buildingMaterials) || "unknown"] ?? buildingMaterials.unknown;
+    const category = buildingCategory(props);
+    const detailLevel = buildingDetailLevel(props);
+    const streetPair = streetMaterialsFor(category, detailLevel, featureId);
+    const record: BuildingRecord = { featureId, props, parts: [] };
     for (const rings of polygonParts(feature.geometry)) {
       const shape = shapeFromRings(rings);
       if (!shape) continue;
@@ -145,10 +260,34 @@ function addBuildings(features: SceneFeature[]): void {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.userData.feature = props;
+      mesh.userData.renderProfileMaterial = "data";
       groups.buildings.add(mesh);
       hitMeshes.push(mesh);
       bounds.expandByObject(mesh);
+      record.parts.push({
+        featureId,
+        props,
+        mesh,
+        rings,
+        height,
+        detailLevel,
+        category,
+        dataMaterials: [materialSet.roof, materialSet.wall],
+        streetMaterials: [streetPair.roof, streetPair.wall],
+      });
+      if (detailLevel === "minimal") {
+        const edges = new THREE.EdgesGeometry(geometry, 32);
+        const outline = new THREE.LineSegments(edges, unknownOutlineMaterial);
+        outline.computeLineDistances();
+        outline.renderOrder = 12;
+        outline.userData.visualOnly = true;
+        outline.userData.buildingFeatureId = featureId;
+        record.outline = outline;
+        groups.visual_detail.add(outline);
+      }
     }
+    buildingRecords.set(featureId, record);
+    renderDiagnostics.detailCounts[detailLevel] = (renderDiagnostics.detailCounts[detailLevel] ?? 0) + 1;
   }
 }
 
@@ -279,6 +418,252 @@ function addTrees(features: SceneFeature[], rows: SceneFeature[]): void {
     geom.setAttribute("position", new THREE.Float32BufferAttribute(linePoints, 3));
     groups.tree_rows.add(new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ color: "#42734e" })));
   }
+}
+
+function addProceduralVisualDetails(): void {
+  groups.visual_detail.userData = {
+    visualOnly: true,
+    visualOrigin: "procedural_street_profile",
+    modifiesAuthoritativeData: false,
+  };
+  const windowMatrices: THREE.Matrix4[] = [];
+  const balconyMatrices: THREE.Matrix4[] = [];
+  const parapetMatrices: THREE.Matrix4[] = [];
+  const equipmentMatrices: THREE.Matrix4[] = [];
+  const dummy = new THREE.Object3D();
+  const yAxis = new THREE.Vector3(0, 1, 0);
+  const basis = new THREE.Matrix4();
+  const maxWindows = 5500;
+  const maxBalconies = 1200;
+
+  const pushMatrix = (
+    target: THREE.Matrix4[],
+    east: number,
+    north: number,
+    y: number,
+    width: number,
+    height: number,
+    depth: number,
+    quaternion?: THREE.Quaternion,
+  ): void => {
+    dummy.position.set(east, y, -north);
+    dummy.rotation.set(0, 0, 0);
+    if (quaternion) dummy.quaternion.copy(quaternion);
+    dummy.scale.set(width, height, depth);
+    dummy.updateMatrix();
+    target.push(dummy.matrix.clone());
+  };
+
+  for (const record of buildingRecords.values()) {
+    for (const part of record.parts) {
+      if (part.detailLevel === "minimal" || part.detailLevel === "low_detail") continue;
+      const outer = part.rings[0];
+      if (!outer || outer.length < 4) continue;
+      const props = part.props;
+      const recordedFloors = Number(props.floors_above_ground);
+      const hasRecordedFloors = Number.isFinite(recordedFloors) && recordedFloors > 0;
+      const floors = hasRecordedFloors
+        ? Math.max(1, Math.round(recordedFloors))
+        : Math.max(1, Math.min(12, Math.round(part.height / 3.15)));
+      const floorHeight = part.height / floors;
+      const baySpacing = part.category === "commercial" ? 2.8 : part.category === "public" ? 3.6 : part.category === "residential" ? 3.2 : 3.4;
+      const signedArea = outer.reduce((sum, point, index) => {
+        const next = outer[(index + 1) % outer.length];
+        return sum + point[0] * next[1] - next[0] * point[1];
+      }, 0);
+      const ccw = signedArea >= 0;
+      for (let edgeIndex = 0; edgeIndex < outer.length; edgeIndex++) {
+        const start = outer[edgeIndex];
+        const end = outer[(edgeIndex + 1) % outer.length];
+        const dx = end[0] - start[0];
+        const dy = end[1] - start[1];
+        const edgeLength = Math.hypot(dx, dy);
+        if (edgeLength < 1.8) continue;
+        const tx = dx / edgeLength;
+        const ty = dy / edgeLength;
+        const nx = ccw ? ty : -ty;
+        const ny = ccw ? -tx : tx;
+        const tangent3 = new THREE.Vector3(tx, 0, -ty);
+        const normal3 = new THREE.Vector3(nx, 0, -ny);
+        basis.makeBasis(tangent3, yAxis, normal3);
+        const facadeQuaternion = new THREE.Quaternion().setFromRotationMatrix(basis);
+        const bays = Math.max(1, Math.floor(edgeLength / baySpacing));
+        const spacing = edgeLength / bays;
+        const windowWidth = spacing * (part.category === "commercial" ? 0.76 : part.category === "public" ? 0.58 : 0.52);
+        const windowHeight = Math.min(
+          part.category === "public" ? 1.75 : 1.5,
+          Math.max(0.75, floorHeight * (part.category === "commercial" ? 0.66 : 0.5)),
+        );
+        for (let floor = 0; floor < floors && windowMatrices.length < maxWindows; floor++) {
+          const centerY = floorHeight * (floor + 0.5);
+          for (let bay = 0; bay < bays && windowMatrices.length < maxWindows; bay++) {
+            const along = (bay + 0.5) * spacing;
+            const east = start[0] + tx * along + nx * 0.065;
+            const north = start[1] + ty * along + ny * 0.065;
+            pushMatrix(windowMatrices, east, north, centerY, windowWidth, windowHeight, 0.09, facadeQuaternion);
+          }
+        }
+        if (
+          hasRecordedFloors
+          && (part.detailLevel === "floors_known" || part.detailLevel === "full")
+          && part.category === "residential"
+          && floors >= 2
+          && edgeLength >= 5.5
+        ) {
+          const balconyBays = Math.max(1, Math.floor(edgeLength / 3.6));
+          const balconySpacing = edgeLength / balconyBays;
+          for (let floor = 1; floor < floors && balconyMatrices.length < maxBalconies; floor++) {
+            for (let bay = 0; bay < balconyBays && balconyMatrices.length < maxBalconies; bay++) {
+              if ((bay + floor) % 2 !== 0) continue;
+              const along = (bay + 0.5) * balconySpacing;
+              const east = start[0] + tx * along + nx * 0.34;
+              const north = start[1] + ty * along + ny * 0.34;
+              pushMatrix(
+                balconyMatrices,
+                east,
+                north,
+                floorHeight * floor + 0.12,
+                Math.min(1.9, balconySpacing * 0.6),
+                0.13,
+                0.68,
+                facadeQuaternion,
+              );
+            }
+          }
+        }
+        if (edgeLength >= 2.0) {
+          const east = start[0] + tx * (edgeLength * 0.5) - nx * 0.06;
+          const north = start[1] + ty * (edgeLength * 0.5) - ny * 0.06;
+          pushMatrix(parapetMatrices, east, north, part.height + 0.16, edgeLength, 0.34, 0.2, facadeQuaternion);
+        }
+      }
+      if (part.detailLevel === "full") {
+        const bounds2 = outer.reduce(
+          (acc, point) => ({
+            minX: Math.min(acc.minX, point[0]),
+            maxX: Math.max(acc.maxX, point[0]),
+            minY: Math.min(acc.minY, point[1]),
+            maxY: Math.max(acc.maxY, point[1]),
+          }),
+          { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity },
+        );
+        const cx = (bounds2.minX + bounds2.maxX) / 2;
+        const cy = (bounds2.minY + bounds2.maxY) / 2;
+        const equipmentWidth = Math.min(4.2, Math.max(1.6, (bounds2.maxX - bounds2.minX) * 0.24));
+        const equipmentDepth = Math.min(3.2, Math.max(1.4, (bounds2.maxY - bounds2.minY) * 0.22));
+        const equipmentHeight = Math.min(2.4, Math.max(1.2, part.height * 0.12));
+        pushMatrix(
+          equipmentMatrices,
+          cx + equipmentWidth * 0.25,
+          cy - equipmentDepth * 0.18,
+          part.height + equipmentHeight / 2,
+          equipmentWidth,
+          equipmentHeight,
+          equipmentDepth,
+        );
+      }
+    }
+  }
+
+  const addInstances = (
+    name: string,
+    matrices: THREE.Matrix4[],
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    castShadow: boolean,
+    receiveShadow: boolean,
+  ): number => {
+    if (!matrices.length) {
+      geometry.dispose();
+      return 0;
+    }
+    const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
+    matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = receiveShadow;
+    mesh.name = name;
+    mesh.userData.visualOnly = true;
+    mesh.userData.visualOrigin = "procedural_street_profile";
+    groups.visual_detail.add(mesh);
+    return matrices.length;
+  };
+
+  renderDiagnostics.windowInstances = addInstances(
+    "procedural_windows",
+    windowMatrices,
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: "#638497", roughness: 0.36, metalness: 0.14, emissive: "#13212a", emissiveIntensity: 0.12 }),
+    false,
+    false,
+  );
+  renderDiagnostics.balconyInstances = addInstances(
+    "procedural_balconies",
+    balconyMatrices,
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: "#c4beb2", roughness: 0.9, metalness: 0.0 }),
+    true,
+    true,
+  );
+  renderDiagnostics.parapetInstances = addInstances(
+    "procedural_parapets",
+    parapetMatrices,
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: "#a8a49a", roughness: 0.92, metalness: 0.0 }),
+    true,
+    true,
+  );
+  renderDiagnostics.rooftopEquipmentInstances = addInstances(
+    "procedural_rooftop_equipment",
+    equipmentMatrices,
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: "#767d7b", roughness: 0.86, metalness: 0.05 }),
+    true,
+    true,
+  );
+  renderDiagnostics.unknownOutlineInstances = [...buildingRecords.values()].filter((record) => record.outline).length;
+  groups.visual_detail.visible = false;
+}
+
+function setRenderProfile(profile: RenderProfile): void {
+  renderProfile = profile;
+  for (const record of buildingRecords.values()) {
+    const isUnknown = record.props.height_source === "unknown";
+    for (const part of record.parts) {
+      part.mesh.material = profile === "street" ? part.streetMaterials : part.dataMaterials;
+      part.mesh.userData.renderProfileMaterial = profile;
+      part.mesh.visible = isUnknown ? showUnknownPreview : true;
+    }
+    if (record.outline) record.outline.visible = profile === "street" && showUnknownPreview;
+  }
+  groups.visual_detail.visible = profile === "street";
+  groups.visual_detail.userData.profile = profile;
+  renderDiagnostics.profile = profile;
+  renderDiagnostics.visualDetailVisible = profile === "street";
+  renderDiagnostics.unknownPreviewVisible = showUnknownPreview;
+  document.body.dataset.renderProfile = profile;
+  document.querySelectorAll<HTMLButtonElement>("[data-render-profile]").forEach((button) => {
+    const active = button.dataset.renderProfile === profile;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  const note = document.getElementById("render-profile-note");
+  if (note) {
+    note.textContent = profile === "street"
+      ? "街景模式：程序化视觉表现。窗格、阳台、女儿墙和屋顶设备均为美术细节，不属于测绘数据；未知高度保持简化和虚线边界。"
+      : "数据模式：按高度证据着色，不显示程序化窗格、阳台或屋顶设备。";
+  }
+}
+
+function setUnknownPreviewVisibility(visible: boolean): void {
+  showUnknownPreview = visible;
+  for (const record of buildingRecords.values()) {
+    if (record.props.height_source !== "unknown") continue;
+    for (const part of record.parts) part.mesh.visible = visible;
+    if (record.outline) record.outline.visible = visible && renderProfile === "street";
+  }
+  renderDiagnostics.unknownPreviewVisible = visible;
 }
 
 function addAoi(features: SceneFeature[]): void {
@@ -420,6 +805,17 @@ function propertyText(p: Record<string, any>): string {
       `CMAB 复核候选（未采用，不覆盖高度）: ID ${candidate.cmab_id} · ${candidate.height_m} m · IoU ${candidate.iou} · 质心距 ${candidate.centre_distance_m} m`,
     );
   }
+  if (renderProfile === "street") {
+    const level = buildingDetailLevel(p);
+    const message: Record<DetailLevel, string> = {
+      minimal: "简化中性体块 + 琥珀虚线边界；未生成楼层或窗格。",
+      low_detail: "低细节体量；身份复核/近似轮廓不代表精细测绘。",
+      generic: "程序化通用立面与装饰窗格；不代表真实楼层数或立面测绘。",
+      floors_known: "按已记录楼层数生成规律窗格；高度仍为估算。",
+      full: "按来源高度与楼层生成较完整立面；装饰构件仍非现场测绘。",
+    };
+    lines.push(`街景模式视觉级别: ${level}`, `视觉说明: ${message[level]}（程序化美术表现，不修改数据属性）`);
+  }
   return lines.join("\n");
 }
 
@@ -427,7 +823,24 @@ function setView(kind: string): void {
   const center = bounds.getCenter(new THREE.Vector3());
   const size = bounds.getSize(new THREE.Vector3());
   const radius = Math.max(size.x, size.z, 300);
-  if (kind === "street") {
+  if (kind === "detail") {
+    const target = [...buildingRecords.values()]
+      .filter((record) => record.parts.some((part) => part.detailLevel === "generic" || part.detailLevel === "floors_known" || part.detailLevel === "full"))
+      .sort((a, b) => Math.max(...b.parts.map((part) => part.height)) - Math.max(...a.parts.map((part) => part.height)))[0];
+    if (target) {
+      const box = new THREE.Box3();
+      target.parts.forEach((part) => box.expandByObject(part.mesh));
+      const targetCenter = box.getCenter(new THREE.Vector3());
+      const targetSize = box.getSize(new THREE.Vector3());
+      const localRadius = Math.max(targetSize.x, targetSize.z, targetSize.y, 22);
+      controls.target.copy(targetCenter);
+      camera.position.set(
+        targetCenter.x + localRadius * 1.05,
+        targetCenter.y + localRadius * 0.82,
+        targetCenter.z + localRadius * 1.05,
+      );
+    }
+  } else if (kind === "street") {
     const route = sceneData.layers.route_centerline?.[0];
     const coords = route?.geometry.coordinates ?? [];
     if (coords.length >= 2) {
@@ -441,7 +854,7 @@ function setView(kind: string): void {
     controls.target.copy(center);
     camera.position.set(center.x - radius * 0.55 * scale, radius * 0.72 * scale, center.z + radius * 0.62 * scale);
   }
-  camera.near = kind === "street" ? 0.1 : 0.5;
+  camera.near = kind === "street" || kind === "detail" ? 0.1 : 0.5;
   camera.far = 7000;
   camera.updateProjectionMatrix();
   controls.update();
@@ -456,7 +869,7 @@ canvas.addEventListener("pointerup", (event) => {
   const rect = canvas.getBoundingClientRect();
   pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObjects(hitMeshes, false)[0];
+  const hit = raycaster.intersectObjects(hitMeshes, false).find((intersection) => intersection.object.visible);
   const panel = document.getElementById("properties")!;
   if (!hit) {
     panel.textContent = "点击一栋建筑查看来源、高度、楼层、许可证和质量等级。";
@@ -472,6 +885,11 @@ document.querySelectorAll<HTMLButtonElement>("[data-view]").forEach((button) => 
 document.querySelectorAll<HTMLInputElement>("input[data-layer]").forEach((input) => {
   input.addEventListener("change", () => (groups[input.dataset.layer!].visible = input.checked));
 });
+document.querySelectorAll<HTMLButtonElement>("[data-render-profile]").forEach((button) => {
+  button.addEventListener("click", () => setRenderProfile(button.dataset.renderProfile === "street" ? "street" : "data"));
+});
+const unknownPreviewInput = document.getElementById("show-unknown-preview") as HTMLInputElement;
+unknownPreviewInput.addEventListener("change", () => setUnknownPreviewVisibility(unknownPreviewInput.checked));
 
 const baiduButton = document.getElementById("baidu-mode") as HTMLButtonElement;
 const offlineButton = document.getElementById("offline-mode") as HTMLButtonElement;
@@ -662,16 +1080,34 @@ function resize(): void {
 }
 addEventListener("resize", resize);
 
+let metricsFrames = 0;
+let metricsWindowStart = performance.now();
 function animate(): void {
   requestAnimationFrame(animate);
   controls.update();
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
+  metricsFrames += 1;
+  const now = performance.now();
+  if (now - metricsWindowStart >= 600) {
+    renderDiagnostics.fps = Math.round((metricsFrames * 1000) / (now - metricsWindowStart));
+    renderDiagnostics.drawCalls = renderer.info.render.calls;
+    renderDiagnostics.triangles = renderer.info.render.triangles;
+    renderDiagnostics.geometries = renderer.info.memory.geometries;
+    renderDiagnostics.textures = renderer.info.memory.textures;
+    metricsFrames = 0;
+    metricsWindowStart = now;
+    const metrics = document.getElementById("render-metrics");
+    if (metrics) {
+      metrics.textContent = `性能指标：${renderDiagnostics.fps} FPS · Draw Calls ${renderDiagnostics.drawCalls} · Triangles ${renderDiagnostics.triangles.toLocaleString()} · Geometries ${renderDiagnostics.geometries} · Textures ${renderDiagnostics.textures}`;
+    }
+  }
 }
 
 async function boot(): Promise<void> {
   sceneData = await fetch("/data/viewer_scene.json").then((response) => response.json());
   addBuildings(sceneData.layers.buildings);
+  addProceduralVisualDetails();
   addRibbons(sceneData.layers.roads, groups.roads, 10);
   addGreen(sceneData.layers.green_areas);
   addTrees(sceneData.layers.trees, sceneData.layers.tree_rows);
@@ -682,6 +1118,10 @@ async function boot(): Promise<void> {
   reviewCandidates = sceneData.layers.review_candidates ?? [];
   addReviewCandidates(reviewCandidates);
   await loadReviewDecisions();
+  renderDiagnostics.toneMapping = renderer.toneMapping;
+  renderDiagnostics.shadowType = renderer.shadowMap.type;
+  setRenderProfile("data");
+  setUnknownPreviewVisibility(unknownPreviewInput.checked);
   reviewButton.disabled = reviewCandidates.length === 0;
   reviewButton.textContent = `CMAB 复核 (${reviewCandidates.length})`;
   updateReviewPanel();
@@ -697,13 +1137,16 @@ async function boot(): Promise<void> {
     buildingCount: sceneData.layers.buildings.length,
     buildingMeshCount: hitMeshes.length,
     treeInstanceCount: sceneData.layers.trees.length,
-    renderInfo: {
-      shadows: renderer.shadowMap.enabled,
-      shadowType: renderer.shadowMap.type,
-      toneMapping: renderer.toneMapping,
-      facadeMaterial: "MeshStandardMaterial",
-      skyShader: true,
-      clusteredTreeCanopy: true,
+    renderInfo: renderDiagnostics,
+    getRenderState() {
+      return JSON.parse(JSON.stringify(renderDiagnostics)) as Record<string, any>;
+    },
+    setRenderProfileForTest(profile: RenderProfile) {
+      setRenderProfile(profile);
+    },
+    setUnknownPreviewForTest(visible: boolean) {
+      unknownPreviewInput.checked = visible;
+      setUnknownPreviewVisibility(visible);
     },
     reviewCandidateCount: reviewCandidates.length,
     reviewState() {

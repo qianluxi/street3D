@@ -64,4 +64,5 @@ jobs:
           path: |
             reports/pytest-junit.xml
             reports/viewer_screenshot.png
+            reports/visual_qa/*.png
           if-no-files-found: warn

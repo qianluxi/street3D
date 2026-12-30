@@ -114,6 +114,12 @@ pnpm run test:frontend
 - **StrandedKitty/streets-gl（MIT）**：仅作为 PBR、阴影、大气层次的画质目标，不移植其 WebGL2 自定义渲染器或外部地形瓦片。**OctreeCity（MIT）**留待高度/树木数据更完整后作为独立日照、天空可视因子分析模块。`haude/osm2threejs` 为归档旧版，不采用。
 - 许可与核查记录见 [OPEN_SOURCE_REVIEW.md](docs/OPEN_SOURCE_REVIEW.md)。代码许可证不改变数据许可：OSM 仍为 ODbL，CMAB 仍为 CC BY 4.0；osm2threejs 适配器只离线调用 `from_geojson`，不额外联网抓取数据。
 
+### 视觉美术 P0/P1 已实施内容
+
+按专家方案建立 `data` / `street` 双 Render Profile，共享同一几何与数据层。数据模式只按高度来源着色，不显示装饰；街景模式启用独立 `visual_detail` 图层。建筑细节按证据分为 `minimal / low_detail / generic / floors_known / full`：59栋未知高度仅显示中性简化体块和琥珀虚线边界且可关闭预览，6栋身份复核/近似轮廓为低细节，39栋CMAB高度为通用程序化窗格，1栋有记录楼层的建筑按楼层生成窗格和阳台。所有窗格/阳台/女儿墙/屋顶设备都标记 `visualOnly=true`、`procedural_street_profile`，不写回 GeoJSON 或高度属性。
+
+当前样例生成5,399个实例窗格、21个阳台、337段女儿墙、59条未知建筑虚线轮廓，屋顶设备0（无A级完整证据）。无逐窗Mesh，装饰不参与建筑拾取。浏览器实测热身后约57 FPS、498 Draw Calls、81,839三角形；该数值仅代表当前302.5米样例与本机环境。验收截图位于 `reports/visual_qa/`，详细规格与后续P2-P5边界见 [VISUAL_ART_UPGRADE.md](docs/VISUAL_ART_UPGRADE.md)。
+
 ## Three.js 验证页
 
 ```powershell
