@@ -183,6 +183,15 @@ await page.locator('button[data-view="street"]').click();
 await page.waitForTimeout(350);
 const streetModeStreetPath = path.join(visualQaDir, "04_street_mode_street.png");
 await page.screenshot({ path: streetModeStreetPath });
+const midCameraSet = await page.evaluate(() => {
+  const api = window.__wensan3d;
+  const target = api.controls.target.clone();
+  api.camera.position.set(target.x, target.y + 360, target.z + 20);
+  api.controls.update();
+  return true;
+});
+await page.waitForTimeout(300);
+const midLodState = await page.evaluate(() => window.__wensan3d.getRenderState());
 await page.locator('button[data-view="bird"]').click();
 await page.waitForTimeout(400);
 const visibleBatchesBeforeUnknownOff = await page.evaluate(
@@ -238,6 +247,12 @@ const visualProfileOk =
   dataModeState.stairCoreInstances > 0 &&
   dataModeState.facadeTemplateKinds >= 6 &&
   dataModeState.windowFrameGeometry === "solid_bars" &&
+  dataModeState.wallOpeningMode === "cutout_grid" &&
+  dataModeState.trueWallOpenings === dataModeState.windowInstances &&
+  dataModeState.trueWallOpeningFacades > 0 &&
+  dataModeState.trueWallOpeningParts >= 40 &&
+  dataModeState.pickProxyMode === "footprint_extrusion_layer1" &&
+  dataModeState.facadePlacementViolations === 0 &&
   dataModeState.buildingRenderMode === "batched" &&
   dataModeState.buildingBatchMeshes >= 8 &&
   dataModeState.buildingBatchMeshes <= 30 &&
@@ -255,13 +270,27 @@ const visualProfileOk =
   streetModeState.drawCalls > 0 &&
   streetModeState.drawCalls < 250 &&
   streetModeState.triangles > 0 &&
-  streetModeState.lodLevel === "overview" &&
+  streetModeState.lodLevel === "far" &&
+  streetModeState.coarseDetailVisible === false &&
   streetModeState.fineDetailVisible === false &&
+  streetModeState.lodMode === "spatial_chunk_tri_tier" &&
+  streetModeState.totalFineChunks >= 2 &&
+  streetModeState.activeFineChunks === 0 &&
   nearWindowState.lodLevel === "near" &&
+  nearWindowState.coarseDetailVisible === true &&
   nearWindowState.fineDetailVisible === true &&
+  nearWindowState.activeFineChunks > 0 &&
+  nearWindowState.activeFineChunks < nearWindowState.totalFineChunks &&
   nearWindowState.drawCalls > 0 &&
   nearWindowState.drawCalls < 250 &&
-  nearWindowState.triangles > streetModeState.triangles &&
+  nearWindowState.triangles > 0 &&
+  midCameraSet === true &&
+  midLodState.lodLevel === "mid" &&
+  midLodState.coarseDetailVisible === true &&
+  midLodState.fineDetailVisible === false &&
+  midLodState.activeFineChunks === 0 &&
+  midLodState.drawCalls > 0 &&
+  midLodState.drawCalls < 250 &&
   fpsSamples.length === 5 &&
   fpsSamples.every((value) => Number.isFinite(value) && value > 0) &&
   medianFps > 0 &&
@@ -423,6 +452,12 @@ console.log(JSON.stringify({
     primaryStreetFacades: streetModeState.primaryStreetFacades,
     entranceStreetFacing: streetModeState.entranceStreetFacing,
     windowFrameGeometry: streetModeState.windowFrameGeometry,
+    wallOpeningMode: streetModeState.wallOpeningMode,
+    trueWallOpenings: streetModeState.trueWallOpenings,
+    trueWallOpeningFacades: streetModeState.trueWallOpeningFacades,
+    trueWallOpeningParts: streetModeState.trueWallOpeningParts,
+    pickProxyMode: streetModeState.pickProxyMode,
+    facadePlacementViolations: streetModeState.facadePlacementViolations,
     buildingRenderMode: streetModeState.buildingRenderMode,
     buildingBatchMeshes: streetModeState.buildingBatchMeshes,
     facadeTemplateKinds: streetModeState.facadeTemplateKinds,
@@ -436,15 +471,32 @@ console.log(JSON.stringify({
     drawCalls: streetModeState.drawCalls,
     triangles: streetModeState.triangles,
     lodLevel: streetModeState.lodLevel,
+    coarseDetailVisible: streetModeState.coarseDetailVisible,
     fineDetailVisible: streetModeState.fineDetailVisible,
+    lodMode: streetModeState.lodMode,
+    activeFineChunks: streetModeState.activeFineChunks,
+    totalFineChunks: streetModeState.totalFineChunks,
+    fineChunkSizeM: streetModeState.fineChunkSizeM,
     nearWindow: {
       lodLevel: nearWindowState.lodLevel,
+      coarseDetailVisible: nearWindowState.coarseDetailVisible,
       fineDetailVisible: nearWindowState.fineDetailVisible,
       cameraTargetDistance: nearWindowState.cameraTargetDistance,
       drawCalls: nearWindowState.drawCalls,
       triangles: nearWindowState.triangles,
       geometries: nearWindowState.geometries,
       textures: nearWindowState.textures,
+      activeFineChunks: nearWindowState.activeFineChunks,
+      totalFineChunks: nearWindowState.totalFineChunks,
+    },
+    midLod: {
+      lodLevel: midLodState.lodLevel,
+      coarseDetailVisible: midLodState.coarseDetailVisible,
+      fineDetailVisible: midLodState.fineDetailVisible,
+      cameraBoundsDistance: midLodState.cameraBoundsDistance,
+      activeFineChunks: midLodState.activeFineChunks,
+      drawCalls: midLodState.drawCalls,
+      triangles: midLodState.triangles,
     },
     visibleBatchesBeforeUnknownOff,
     visibleBatchesUnknownOff,

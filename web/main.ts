@@ -6,6 +6,7 @@ import { hasBaiduKey, mountBaiduMap } from "./map/BaiduMapAdapter";
 import { createFacadeWallMaterial, getFacadeTemplate } from "./render/FacadeTemplates";
 import { analyzeFacadeOrientations, type FacadeSegment } from "./render/FacadeOrientationAnalyzer";
 import { BuildingBatchBuilder, type BuildingRenderBatch } from "./render/FacadeBatching";
+import { createFacadeWallGeometry, type FacadeOpening } from "./render/FacadeWallBuilder";
 import { createAcUnitGeometry, createAcUnitMaterial } from "./render/BuildingDetails";
 import {
   createWindowFrameGeometry,
@@ -36,6 +37,7 @@ type BuildingPart = {
   streetMaterials: [THREE.Material, THREE.Material];
   dataMaterials: [THREE.Material, THREE.Material];
   primaryFacade?: FacadeSegment;
+  trueWallOpenings: boolean;
 };
 type BuildingRecord = {
   featureId: string;
@@ -140,6 +142,17 @@ for (const name of [
 const buildingBatchBuilder = new BuildingBatchBuilder();
 let buildingBatches: BuildingRenderBatch[] = [];
 let fineFacadeDetails: THREE.Group | undefined;
+let coarseFacadeDetails: THREE.Group | undefined;
+type FineDetailChunk = {
+  key: string;
+  group: THREE.Group;
+  min: THREE.Vector3;
+  max: THREE.Vector3;
+};
+let fineDetailChunks: FineDetailChunk[] = [];
+const FINE_DETAIL_CHUNK_SIZE_M = 80;
+const FINE_DETAIL_VISIBLE_DISTANCE_M = 115;
+const COARSE_DETAIL_VISIBLE_DISTANCE_M = 500;
 
 function facadePair(wallColor: string, roofColor: string) {
   return {
@@ -214,13 +227,25 @@ const renderDiagnostics = {
   primaryStreetFacades: 0,
   entranceStreetFacing: 0,
   windowFrameGeometry: "solid_bars",
+  wallOpeningMode: "applied_reveal",
+  trueWallOpenings: 0,
+  trueWallOpeningFacades: 0,
+  trueWallOpeningParts: 0,
   buildingRenderMode: "per_building",
   buildingBatchMeshes: 0,
   facadeTemplateKinds: 0,
   facadeTemplateCounts: {} as Record<string, number>,
-  lodLevel: "overview" as "overview" | "near",
+  lodLevel: "mid" as "near" | "mid" | "far",
   cameraTargetDistance: 0,
+  cameraBoundsDistance: 0,
   fineDetailVisible: false,
+  coarseDetailVisible: false,
+  lodMode: "spatial_chunk_tri_tier",
+  activeFineChunks: 0,
+  totalFineChunks: 0,
+  fineChunkSizeM: FINE_DETAIL_CHUNK_SIZE_M,
+  pickProxyMode: "footprint_extrusion_layer1",
+  facadePlacementViolations: 0,
   environmentReflections: true,
   fps: 0,
   drawCalls: 0,
@@ -355,6 +380,7 @@ function addBuildings(features: SceneFeature[]): void {
       groups.buildings.add(mesh);
       hitMeshes.push(mesh);
       bounds.expandByObject(mesh);
+      const trueWallOpenings = detailLevel !== "minimal" && detailLevel !== "low_detail" && rings.length === 1;
       record.parts.push({
         featureId,
         props,
@@ -365,12 +391,14 @@ function addBuildings(features: SceneFeature[]): void {
         category,
         dataMaterials: [materialSet.roof, materialSet.wall],
         streetMaterials: [streetPair.roof, streetPair.wall],
+        trueWallOpenings,
       });
       buildingBatchBuilder.addPart(
         geometry,
         [materialSet.roof, materialSet.wall],
         [streetPair.roof, streetPair.wall],
         props.height_source === "unknown",
+        !trueWallOpenings,
       );
       if (detailLevel === "minimal") {
         const edges = new THREE.EdgesGeometry(geometry, 32);
@@ -549,7 +577,9 @@ function addProceduralVisualDetails(): void {
   const fineDetailGroup = new THREE.Group();
   fineDetailGroup.name = "visual_detail_fine";
   groups.visual_detail.add(coarseDetailGroup, fineDetailGroup);
+  coarseFacadeDetails = coarseDetailGroup;
   fineFacadeDetails = fineDetailGroup;
+  fineDetailChunks = [];
   const windowMatrices: THREE.Matrix4[] = [];
   const frameMatrices: THREE.Matrix4[] = [];
   const revealMatrices: THREE.Matrix4[] = [];
@@ -608,6 +638,17 @@ function addProceduralVisualDetails(): void {
       const props = part.props;
       const template = getFacadeTemplate(part.category, visualHash(part.featureId) % 3);
       renderDiagnostics.facadeTemplateCounts[template.name] = (renderDiagnostics.facadeTemplateCounts[template.name] ?? 0) + 1;
+      const trueOpenings = part.trueWallOpenings;
+      if (trueOpenings) {
+        renderDiagnostics.trueWallOpeningParts += 1;
+        renderDiagnostics.wallOpeningMode = "cutout_grid";
+      }
+      const glassOffset = trueOpenings ? -0.092 : 0.027;
+      const revealOffset = trueOpenings ? -0.045 : 0.073;
+      const frameOffset = trueOpenings ? -0.02 : 0.126;
+      const mullionOffset = trueOpenings ? -0.045 : 0.145;
+      const trimOffset = trueOpenings ? 0.055 : 0.13;
+      const acOffset = trueOpenings ? 0.16 : 0.24;
       const { floors, floorHeight, hasRecordedFloors } = visualFloorMetrics(props, part.height, part.detailLevel);
       const hasBase = part.height >= 5.5;
       const baseHeight = hasBase ? Math.min(3.6, Math.max(2.7, part.height * 0.34)) : 0;
@@ -618,7 +659,19 @@ function addProceduralVisualDetails(): void {
         const nx = facade.outward[0];
         const ny = facade.outward[1];
         const edgeLength = facade.length;
-        if (edgeLength < 1.8) continue;
+        if (edgeLength < 1.8) {
+          if (trueOpenings) {
+            buildingBatchBuilder.addGeometry(
+              "street",
+              "wall",
+              part.streetMaterials[1],
+              createFacadeWallGeometry(start, facade.tangent, facade.outward, edgeLength, part.height, []),
+              false,
+            );
+          }
+          continue;
+        }
+        const facadeOpenings: FacadeOpening[] = [];
         const isFront = facade.role === "front";
         const isRear = facade.role === "rear";
         const baySpacing = template.baySpacing * (isFront ? 1 : isRear ? 1.12 : 1.3);
@@ -637,8 +690,8 @@ function addProceduralVisualDetails(): void {
           const coreAlong = (coreBayIndex + 0.5) * spacing;
           pushMatrix(
             stairCoreMatrices,
-            start[0] + tx * coreAlong + nx * 0.105,
-            start[1] + ty * coreAlong + ny * 0.105,
+            start[0] + tx * coreAlong + nx * 0.085,
+            start[1] + ty * coreAlong + ny * 0.085,
             (part.height + baseHeight) / 2,
             Math.min(1.85, spacing * 0.62),
             part.height - baseHeight,
@@ -706,10 +759,25 @@ function addProceduralVisualDetails(): void {
               : floorHeight * (floor + 0.5);
             const glassWidth = windowWidth * 0.82;
             const glassHeight = bayWindowHeight * 0.82;
+            const opening: FacadeOpening = {
+              start: along - windowWidth * 0.5,
+              end: along + windowWidth * 0.5,
+              bottom: centerY - bayWindowHeight * 0.5,
+              top: centerY + bayWindowHeight * 0.5,
+            };
+            facadeOpenings.push(opening);
+            if (
+              opening.start < -1e-6
+              || opening.end > edgeLength + 1e-6
+              || opening.bottom < -1e-6
+              || opening.top > part.height + 1e-6
+            ) {
+              renderDiagnostics.facadePlacementViolations += 1;
+            }
             pushMatrix(
               windowMatrices,
-              start[0] + tx * along + nx * 0.027,
-              start[1] + ty * along + ny * 0.027,
+              start[0] + tx * along + nx * glassOffset,
+              start[1] + ty * along + ny * glassOffset,
               centerY,
               glassWidth,
               glassHeight,
@@ -718,8 +786,8 @@ function addProceduralVisualDetails(): void {
             );
             pushMatrix(
               revealMatrices,
-              start[0] + tx * along + nx * 0.073,
-              start[1] + ty * along + ny * 0.073,
+              start[0] + tx * along + nx * revealOffset,
+              start[1] + ty * along + ny * revealOffset,
               centerY,
               windowWidth,
               bayWindowHeight,
@@ -728,8 +796,8 @@ function addProceduralVisualDetails(): void {
             );
             pushMatrix(
               frameMatrices,
-              start[0] + tx * along + nx * 0.126,
-              start[1] + ty * along + ny * 0.126,
+              start[0] + tx * along + nx * frameOffset,
+              start[1] + ty * along + ny * frameOffset,
               centerY,
               windowWidth,
               bayWindowHeight,
@@ -738,8 +806,8 @@ function addProceduralVisualDetails(): void {
             );
             pushMatrix(
               sillMatrices,
-              start[0] + tx * along + nx * 0.13,
-              start[1] + ty * along + ny * 0.13,
+              start[0] + tx * along + nx * trimOffset,
+              start[1] + ty * along + ny * trimOffset,
               centerY - bayWindowHeight * 0.5 - 0.055,
               windowWidth + 0.18,
               0.075,
@@ -748,8 +816,8 @@ function addProceduralVisualDetails(): void {
             );
             pushMatrix(
               lintelMatrices,
-              start[0] + tx * along + nx * 0.13,
-              start[1] + ty * along + ny * 0.13,
+              start[0] + tx * along + nx * trimOffset,
+              start[1] + ty * along + ny * trimOffset,
               centerY + bayWindowHeight * 0.5 + 0.055,
               windowWidth + 0.18,
               0.075,
@@ -759,8 +827,8 @@ function addProceduralVisualDetails(): void {
             if (windowWidth > template.minMullionWidth) {
               pushMatrix(
                 mullionMatrices,
-                start[0] + tx * along + nx * 0.145,
-                start[1] + ty * along + ny * 0.145,
+                start[0] + tx * along + nx * mullionOffset,
+                start[1] + ty * along + ny * mullionOffset,
                 centerY,
                 0.05,
                 bayWindowHeight * 0.74,
@@ -788,8 +856,8 @@ function addProceduralVisualDetails(): void {
               const acAlong = along + spacing * 0.31;
               pushMatrix(
                 acUnitMatrices,
-                start[0] + tx * acAlong + nx * 0.24,
-                start[1] + ty * acAlong + ny * 0.24,
+                start[0] + tx * acAlong + nx * acOffset,
+                start[1] + ty * acAlong + ny * acOffset,
                 centerY - bayWindowHeight * 0.18,
                 0.84,
                 0.52,
@@ -797,6 +865,26 @@ function addProceduralVisualDetails(): void {
                 facadeQuaternion,
               );
             }
+          }
+        }
+        if (trueOpenings) {
+          buildingBatchBuilder.addGeometry(
+            "street",
+            "wall",
+            part.streetMaterials[1],
+            createFacadeWallGeometry(
+              start,
+              facade.tangent,
+              facade.outward,
+              edgeLength,
+              part.height,
+              facadeOpenings,
+            ),
+            false,
+          );
+          if (facadeOpenings.length) {
+            renderDiagnostics.trueWallOpeningFacades += 1;
+            renderDiagnostics.trueWallOpenings += facadeOpenings.length;
           }
         }
         if (hasBase) {
@@ -823,8 +911,8 @@ function addProceduralVisualDetails(): void {
               }
               pushMatrix(
                 canopyMatrices,
-                start[0] + tx * (edgeLength * 0.5) + nx * 0.56,
-                start[1] + ty * (edgeLength * 0.5) + ny * 0.56,
+                start[0] + tx * (edgeLength * 0.5) + nx * 0.46,
+                start[1] + ty * (edgeLength * 0.5) + ny * 0.46,
                 2.82,
                 Math.min(3.4, edgeLength * 0.62),
                 0.16,
@@ -845,8 +933,8 @@ function addProceduralVisualDetails(): void {
               );
               pushMatrix(
                 canopyMatrices,
-                start[0] + tx * along + nx * 0.5,
-                start[1] + ty * along + ny * 0.5,
+                start[0] + tx * along + nx * 0.46,
+                start[1] + ty * along + ny * 0.46,
                 2.62,
                 2.35,
                 0.15,
@@ -967,6 +1055,55 @@ function addProceduralVisualDetails(): void {
       geometry.dispose();
       return 0;
     }
+    if (lod === "fine") {
+      const buckets = new Map<string, THREE.Matrix4[]>();
+      const position = new THREE.Vector3();
+      for (const matrix of matrices) {
+        position.setFromMatrixPosition(matrix);
+        const eastCell = Math.floor(position.x / FINE_DETAIL_CHUNK_SIZE_M);
+        const northCell = Math.floor(-position.z / FINE_DETAIL_CHUNK_SIZE_M);
+        const key = `${eastCell}:${northCell}`;
+        let bucket = buckets.get(key);
+        if (!bucket) {
+          bucket = [];
+          buckets.set(key, bucket);
+        }
+        bucket.push(matrix);
+        let chunk = fineDetailChunks.find((item) => item.key === key);
+        if (!chunk) {
+          const group = new THREE.Group();
+          group.name = `visual_detail_fine_chunk_${eastCell}_${northCell}`;
+          group.userData.visualOnly = true;
+          group.userData.visualOrigin = "procedural_street_profile";
+          fineDetailGroup.add(group);
+          chunk = {
+            key,
+            group,
+            min: new THREE.Vector3(Infinity, Infinity, Infinity),
+            max: new THREE.Vector3(-Infinity, -Infinity, -Infinity),
+          };
+          fineDetailChunks.push(chunk);
+        }
+        chunk.min.min(position);
+        chunk.max.max(position);
+      }
+      for (const [key, chunkMatrices] of buckets) {
+        const chunk = fineDetailChunks.find((item) => item.key === key)!;
+        const mesh = new THREE.InstancedMesh(geometry, material, chunkMatrices.length);
+        chunkMatrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.computeBoundingSphere();
+        mesh.castShadow = castShadow;
+        mesh.receiveShadow = receiveShadow;
+        mesh.name = `${name}_chunk_${key.replace(":", "_")}`;
+        mesh.userData.visualOnly = true;
+        mesh.userData.visualOrigin = "procedural_street_profile";
+        mesh.userData.lod = "fine";
+        mesh.userData.chunkKey = key;
+        chunk.group.add(mesh);
+      }
+      return matrices.length;
+    }
     const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
     matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
     mesh.instanceMatrix.needsUpdate = true;
@@ -977,7 +1114,7 @@ function addProceduralVisualDetails(): void {
     mesh.userData.visualOnly = true;
     mesh.userData.visualOrigin = "procedural_street_profile";
     mesh.userData.lod = lod;
-    (lod === "fine" ? fineDetailGroup : coarseDetailGroup).add(mesh);
+    coarseDetailGroup.add(mesh);
     return matrices.length;
   };
 
@@ -1180,6 +1317,7 @@ function addProceduralVisualDetails(): void {
     "coarse",
   );
   renderDiagnostics.facadeTemplateKinds = Object.keys(renderDiagnostics.facadeTemplateCounts).length;
+  renderDiagnostics.totalFineChunks = fineDetailChunks.length;
   renderDiagnostics.unknownOutlineInstances = [...buildingRecords.values()].filter((record) => record.outline).length;
   groups.visual_detail.visible = false;
 }
@@ -1190,15 +1328,36 @@ function updateBuildingBatchVisibility(): void {
   }
 }
 
-const NEAR_FACADE_DISTANCE_M = 90;
-
 function updateFacadeLod(): void {
   const distance = camera.position.distanceTo(controls.target);
-  const near = distance <= NEAR_FACADE_DISTANCE_M;
-  if (fineFacadeDetails) fineFacadeDetails.visible = near;
+  const bx = Math.max(bounds.min.x - camera.position.x, 0, camera.position.x - bounds.max.x);
+  const by = Math.max(bounds.min.y - camera.position.y, 0, camera.position.y - bounds.max.y);
+  const bz = Math.max(bounds.min.z - camera.position.z, 0, camera.position.z - bounds.max.z);
+  const boundsDistance = Math.hypot(bx, by, bz);
+  let activeChunks = 0;
+  for (const chunk of fineDetailChunks) {
+    const dx = Math.max(chunk.min.x - camera.position.x, 0, camera.position.x - chunk.max.x);
+    const dy = Math.max(chunk.min.y - camera.position.y, 0, camera.position.y - chunk.max.y);
+    const dz = Math.max(chunk.min.z - camera.position.z, 0, camera.position.z - chunk.max.z);
+    const chunkDistance = Math.hypot(dx, dy, dz);
+    const visible = chunkDistance <= FINE_DETAIL_VISIBLE_DISTANCE_M;
+    chunk.group.visible = visible;
+    if (visible) activeChunks += 1;
+  }
+  const level: "near" | "mid" | "far" = activeChunks > 0
+    ? "near"
+    : boundsDistance <= COARSE_DETAIL_VISIBLE_DISTANCE_M
+      ? "mid"
+      : "far";
+  if (coarseFacadeDetails) coarseFacadeDetails.visible = level !== "far";
+  if (fineFacadeDetails) fineFacadeDetails.visible = level === "near";
   renderDiagnostics.cameraTargetDistance = Math.round(distance * 10) / 10;
-  renderDiagnostics.lodLevel = near ? "near" : "overview";
-  renderDiagnostics.fineDetailVisible = near && renderProfile === "street" && groups.visual_detail.visible;
+  renderDiagnostics.cameraBoundsDistance = Math.round(boundsDistance * 10) / 10;
+  renderDiagnostics.activeFineChunks = activeChunks;
+  renderDiagnostics.totalFineChunks = fineDetailChunks.length;
+  renderDiagnostics.lodLevel = level;
+  renderDiagnostics.fineDetailVisible = level === "near" && renderProfile === "street" && groups.visual_detail.visible;
+  renderDiagnostics.coarseDetailVisible = level !== "far" && renderProfile === "street" && groups.visual_detail.visible;
 }
 
 function setRenderProfile(profile: RenderProfile): void {
@@ -1738,8 +1897,8 @@ function animate(): void {
 async function boot(): Promise<void> {
   sceneData = await fetch("/data/viewer_scene.json").then((response) => response.json());
   addBuildings(sceneData.layers.buildings);
-  finalizeBuildingBatches();
   addProceduralVisualDetails();
+  finalizeBuildingBatches();
   addRibbons(sceneData.layers.roads, groups.roads, 10);
   addGreen(sceneData.layers.green_areas);
   addTrees(sceneData.layers.trees, sceneData.layers.tree_rows);

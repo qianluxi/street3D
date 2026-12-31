@@ -44,11 +44,36 @@ export class BuildingBatchBuilder {
   private readonly buckets = new Map<string, BatchBucket>();
   private order = 0;
 
+  addGeometry(
+    profile: BuildingRenderProfile,
+    role: BuildingMaterialRole,
+    material: THREE.Material,
+    geometry: THREE.BufferGeometry,
+    unknownOnly: boolean,
+  ): void {
+    const key = `${profile}:${material.uuid}`;
+    let bucket = this.buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        profile,
+        role,
+        material,
+        unknownOnly,
+        geometries: [],
+        order: this.order++,
+      };
+      this.buckets.set(key, bucket);
+    }
+    bucket.unknownOnly = bucket.unknownOnly && unknownOnly;
+    bucket.geometries.push(geometry);
+  }
+
   addPart(
     geometry: THREE.BufferGeometry,
     dataMaterials: [THREE.Material, THREE.Material],
     streetMaterials: [THREE.Material, THREE.Material],
     unknownOnly: boolean,
+    includeStreetWall = true,
   ): void {
     const definitions: Array<{
       profile: BuildingRenderProfile;
@@ -62,23 +87,16 @@ export class BuildingBatchBuilder {
       { profile: "street", role: "wall", material: streetMaterials[1], materialIndex: 1 },
     ];
     for (const definition of definitions) {
+      if (definition.profile === "street" && definition.role === "wall" && !includeStreetWall) continue;
       const group = geometry.groups.find((item) => item.materialIndex === definition.materialIndex);
       if (!group || group.count <= 0) continue;
-      const key = `${definition.profile}:${definition.material.uuid}`;
-      let bucket = this.buckets.get(key);
-      if (!bucket) {
-        bucket = {
-          profile: definition.profile,
-          role: definition.role,
-          material: definition.material,
-          unknownOnly,
-          geometries: [],
-          order: this.order++,
-        };
-        this.buckets.set(key, bucket);
-      }
-      bucket.unknownOnly = bucket.unknownOnly && unknownOnly;
-      bucket.geometries.push(sliceGeometryGroup(geometry, group.start, group.count));
+      this.addGeometry(
+        definition.profile,
+        definition.role,
+        definition.material,
+        sliceGeometryGroup(geometry, group.start, group.count),
+        unknownOnly,
+      );
     }
   }
 

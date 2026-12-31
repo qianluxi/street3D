@@ -1,4 +1,4 @@
-# Wensan3D visual art upgrade specification (Facade Engine V1.1)
+# Wensan3D visual art upgrade specification (Facade Engine V1.2)
 
 Core rule: **visual realism and data truth are managed separately**. Switching render
 profile or adding decorative geometry must never mutate GeoJSON, height evidence, building
@@ -57,12 +57,15 @@ coverage for future data and are not claimed visually validated on the current 3
   for AO sampling;
 - reflective dielectric glazing: 2,455 `PlaneGeometry` panes using non-metal
   `MeshPhysicalMaterial` (IOR 1.5, clearcoat, PMREM environment reflection);
-- window reveals: 2,455 instanced `WindowAssembly` shells with a 0.10 m depth from the outer
-  lip to the inner opening; glass is at +0.027 m, the reveal spans +0.023..+0.123 m, and the
-  frame centre is at +0.126 m. This remains an applied reveal liner on the solid extruded wall, not
-  a boolean cut through wall topology: the glass sits 2.7 cm proud of the wall plane but
-  9.9 cm behind the outer reveal lip, producing oblique shadow/parallax without remeshing
-  every footprint. True topological wall openings remain deferred;
+- true wall openings: `FacadeWallBuilder.ts` triangulates each detailed outer facade as a
+  rectangular grid and removes every window rectangle from wall topology. Current sample:
+  2,455 wall openings across 311 facades / 42 detailed building parts, exactly matching the
+  2,455 window instances. The wall surface is at 0 m, the reveal outer lip is +0.005 m,
+  glass is recessed to -0.092 m, physical frame centre is -0.020 m, and mullions sit at
+  -0.045 m. Sills/lintels straddle the wall plane (-0.025..+0.135 m), so the opening has a
+  real interior pocket instead of a liner pasted onto a solid wall. Detailed footprints with
+  inner rings automatically fall back to the old applied-liner offsets and original wall;
+  current AOI has no such rings;
 - window frames: 2,455 instanced physical frames built from four solid aluminium bars, replacing
   the previous alpha-cut plane. Bars expose side faces to the sun and environment;
 - sills/lintels/mullions: 2,455/2,455/2,455 physical instances. Sills and lintels are every-window
@@ -87,27 +90,36 @@ No per-window Mesh is created and decorations are excluded from building raycast
 unknown preview volumes hides both their massing and dashed boundary; the toggle is a
 display filter only.
 
-## Static building batching and proximity LOD
+## Static building batching, picking and spatial-chunk LOD
 
 `FacadeBatching.ts` splits each extruded building into roof-cap and wall-side geometry and
 merges them by `(profile, material)` key. The original 107 per-building meshes stay in
-`groups.buildings` as exact raycast proxies on layer 1: the camera never draws them and they
-are uploaded as render geometry only as merged batches. The current scene produces 22 batch
-meshes covering both `data` and `street` profiles. Hiding unknown-height previews also hides
-the two unknown-only street batch meshes, so the data filter remains visually truthful.
+`groups.buildings` as low-complexity footprint-extrusion raycast proxies on layer 1: they
+contain no detailed facade geometry, cost zero draw calls, and the camera never renders them.
+The current scene produces 22 merged batch meshes covering both `data` and `street` profiles.
+For `street`, detailed wall-side batches are replaced by the true cutout-grid panel geometry
+from `FacadeWallBuilder.ts`; data-mode walls and roofs still use original massing geometry.
+Hiding unknown-height previews also hides the two unknown-only street batch meshes, so the
+data filter remains visually truthful.
 
-`updateFacadeLod()` implements a conservative global proximity LOD around the orbit target:
+`updateFacadeLod()` now implements three tiers: fine spatial chunks, mid-range coarse details
+and far massing. Fine facade instances are partitioned into 80 m grid chunks by world
+position; the current 302.5 m sample produces 38 chunks. For each chunk, the renderer measures
+the shortest distance from the camera to the chunk's accumulated 3D bounds:
 
-- camera-to-target distance `<= 90 m` is `near`: reveals, physical frames, sills, lintels,
-  mullions, AC assemblies, string courses and balcony side panels are visible;
-- otherwise `overview`: coarse facade cues remain (glass panes, balcony slabs/rails, parapets
-  and copings, base panels, entrances, stair cores, sunshades), while small near-only parts
-  are hidden.
+- `near`: at least one chunk is within 115 m; active chunks show reveals, physical frames,
+  sills, lintels, mullions, AC assemblies, string courses and balcony side panels, alongside
+  global coarse facade cues;
+- `mid`: no chunk is near, but camera distance to the scene AABB is `<= 500 m`; fine chunks
+  stay hidden while coarse cues remain (glass panes, balcony slabs/rails, parapets/copings,
+  base panels, entrances, stair cores, sunshades);
+- `far`: camera-to-scene-AABB distance `> 500 m`; both fine and coarse decoration groups are
+  hidden so only batched building massing, roofs, roads and context layers remain.
 
-This is a global near/overview switch, not a per-building screen-size LOD. It is sufficient
-for the current 302.5 m sample and brings the main performance target under budget, but a
-longer route will require spatial chunks so one close building does not force every chunk
-into near detail. The docs do not claim per-building LOD is complete.
+In the browser acceptance run, the street bird view is `far` with 0/38 fine chunks; a
+programmatically placed 326.1 m mid view is `mid` with coarse visible and fine hidden; the
+window close-up is `near` and activates 5/38 chunks. This is chunk-level distance LOD, not
+exact per-building screen-projected-area LOD; the latter remains future work.
 
 ## Facade orientation and entrance logic
 
@@ -155,9 +167,11 @@ switching profiles, the unknown-preview toggle hides exactly 59 proxy meshes plu
 unknown-only street batches and restores them, `visual_detail` metadata declares
 decorative-only origin, and every generated entrance belongs to the analyzed primary street
 facade. Additional assertions cover solid-bar frames, equal glass/reveal/frame counts,
-every-window sills/lintels, aligned balcony doors/side panels, parapet copings, entrance
-steps, six active templates, `buildingRenderMode=batched`, `drawCalls < 250`, and the
-overview/near LOD transition.
+`wallOpeningMode=cutout_grid`, `trueWallOpenings === windowInstances` (2,455), cutout coverage
+on 42 detailed parts, every-window sills/lintels, aligned balcony doors/side panels, parapet
+copings, entrance steps, six active templates, `buildingRenderMode=batched`,
+`pickProxyMode=footprint_extrusion_layer1`, zero `facadePlacementViolations`, `drawCalls < 250`,
+and all three `far` / `mid` / `near` LOD states.
 
 Performance sampling now waits for uploads/compilation to settle and records five successive
 600 ms renderer windows. FPS is reported as all five samples plus their median; a single
@@ -167,13 +181,17 @@ Latest local isolated headless-Chrome sample after warm-up:
 
 - five-sample median: 60 FPS (individual samples are printed in browser-smoke JSON);
 - `data` profile overview: 18 draw calls, 8,459 triangles, 12 geometries, 4 textures;
-- `street` profile overview: 113 draw calls, 39,589 triangles, 99 geometries, 28 textures;
-- `street` profile window close-up (`near`, 5.8 m to target): 51 draw calls, 289,290 triangles,
-  107 geometries, 28 textures.
+- `street` profile bird view (`far`, camera-to-AABB 785.1 m): 97 draw calls, 51,883 triangles,
+  0/38 fine chunks active, coarse and fine decoration hidden;
+- `street` profile mid view (camera-to-AABB 326.1 m): 93 draw calls, 113,536 triangles, coarse
+  visible and fine hidden;
+- `street` profile window close-up (`near`, 5.8 m to target): 59 draw calls, 71,716 triangles,
+  107 geometries, 28 textures, 5/38 fine chunks active.
 
-The `drawCalls < 250` target is met for both measured 302.5 m views, down from 515 before
-building batching. Triangle count rises only in the near LOD because physical frames,
-sills, lintels, mullions, balcony sides and AC assemblies are intentionally enabled there.
+The `drawCalls < 250` target is met for all measured 302.5 m views, down from 515 before
+building batching. Street mid-view triangle count is higher than far because coarse facade
+instances are enabled there; near view activates only 5 of 38 fine chunks and frustum culling
+removes the rest. `renderer.info` is per-frame visible cost, not total scene geometry.
 
 The CI #7 software-rendered run previously observed 2 FPS while earlier local measurements
 were around21–22 FPS. Those numbers describe different headless/software conditions and are
@@ -186,9 +204,10 @@ FPS samples in the viewer and CI logs.
 
 ## Still deferred (and not claimed complete)
 
-- True boolean wall openings (V1.1 still uses applied reveal liners on solid extrusions).
-- Per-building screen-size LOD, spatial chunking for the full route, and low-poly picking
-  proxies (current picking proxies are exact hidden copies on layer 1).
+- Per-building screen-projected-area LOD and adaptive chunk splitting for the final full
+  route; V1.2 uses fixed 80 m spatial chunks and camera-to-bounds distance.
+- Ground-floor entrance/storefront voids are still applied door/glazing assemblies on the
+  plinth panel rather than topological openings; upper-floor window voids are true cutouts.
 - Commercial/public template visual acceptance once reliable building types exist; current
   visible validation covers residential and generic templates only.
 - P2 asphalt/sidewalk/curb textures and lane markings are separate ground-surface work.
