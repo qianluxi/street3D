@@ -118,7 +118,7 @@ pnpm run test:frontend
 
 按专家方案建立 `data` / `street` 双 Render Profile，共享同一几何与数据层。数据模式只按高度来源着色，不显示装饰；街景模式启用独立 `visual_detail` 图层。建筑细节按证据分为 `minimal / low_detail / generic / floors_known / full`：59栋未知高度仅显示中性简化体块和琥珀虚线边界且可关闭预览，6栋身份复核/近似轮廓为低细节，39栋CMAB高度为通用程序化窗格，1栋有记录楼层的建筑按楼层生成窗格和阳台。所有窗格/阳台/女儿墙/屋顶设备都标记 `visualOnly=true`、`procedural_street_profile`，不写回 GeoJSON 或高度属性。
 
-当前样例生成4,029个反射玻璃窗格及同量透明窗框、50个窗台、50个竖向中梃、21个阳台板与21片栏板、337段女儿墙、317块底层基座、39个入口与雨棚、109个程序化空调机位、59条未知建筑虚线轮廓，屋顶设备0（无A级完整证据）。街景墙面使用共享米制模数的程序化灰泥/瓷砖/石材/幕墙 CanvasTexture；无逐窗Mesh，装饰不参与建筑拾取。Headless Chromium/软件GPU验收环境实测约21–22 FPS、510 Draw Calls、54,305三角形、11纹理；真实桌面GPU需单独测量，不能把该软件环境数值当作目标设备性能。验收截图位于 `reports/visual_qa/`，详细规格与后续P2-P5边界见 [VISUAL_ART_UPGRADE.md](docs/VISUAL_ART_UPGRADE.md)。
+Facade Engine V1 当前样例生成2,445套非金属反射玻璃、透明窗框和0.10 m纵深的窗套侧壁；另有29个窗台、29根中梃、5个阳台板与5片栏板、337段女儿墙、317块底层基座、39个临街主立面入口与雨棚、73个程序化空调机位、624道实体楼层腰线、19个楼梯/电梯核心竖向分区、59条未知建筑虚线轮廓，屋顶设备0（无A级完整证据）。`FacadeOrientationAnalyzer` 合并近似共线边并结合道路中心线距离/方向选择主立面，39个入口全部位于主临街面，不再随机选边。窗套是本轮贴附在实体墙外、形成遮挡和视差的0.10 m纵深几何（玻璃比外沿后退9.9 cm），并未对墙体网格做布尔开孔；真正的拓扑窗洞留待下一轮。墙面使用程序化 BaseColor + Roughness + Normal + AO PBR贴图集（AO显式采样 `uv1`），玻璃为非金属 `MeshPhysicalMaterial` 并接收PMREM环境反射；无逐窗Mesh，装饰不参与建筑拾取。Warm-up后连续5个采样窗口的本机headless-Chrome中位数为60 FPS、515 Draw Calls、77,849三角形、188几何体、29纹理；CI软件渲染曾测得2 FPS，两者都不代表真实桌面GPU，且 `drawCalls < 250` 性能目标尚未完成。7张验收截图位于 `reports/visual_qa/`，详细规格与后续P4边界见 [VISUAL_ART_UPGRADE.md](docs/VISUAL_ART_UPGRADE.md)。
 
 ## Three.js 验证页
 

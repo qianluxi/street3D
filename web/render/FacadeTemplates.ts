@@ -34,6 +34,7 @@ const PALETTES: Record<FacadeCategory, FacadePalette[]> = {
 };
 
 const textureCache = new Map<string, HTMLCanvasElement>();
+const auxiliaryCache = new Map<string, { roughness: HTMLCanvasElement; normal: HTMLCanvasElement; ao: HTMLCanvasElement }>();
 const materialCache = new Map<string, THREE.MeshStandardMaterial>();
 
 function seededRandom(seed: number): () => number {
@@ -148,6 +149,130 @@ export function facadeModuleWidth(category: FacadeCategory): number {
   return category === "commercial" ? 2.8 : category === "public" ? 3.6 : category === "residential" ? 3.2 : 3.4;
 }
 
+function createAuxiliaryCanvas(size: number, fill: string): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = fill;
+  context.fillRect(0, 0, size, size);
+  return { canvas, context };
+}
+
+function normalCanvasFromHeight(height: HTMLCanvasElement, strength = 2.2): HTMLCanvasElement {
+  const size = height.width;
+  const source = height.getContext("2d")!.getImageData(0, 0, size, size).data;
+  const { canvas, context } = createAuxiliaryCanvas(size, "rgb(128,128,255)");
+  const target = context.createImageData(size, size);
+  const sample = (x: number, y: number): number => {
+    const wrappedX = (x + size) % size;
+    const wrappedY = (y + size) % size;
+    return source[(wrappedY * size + wrappedX) * 4] / 255;
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (sample(x + 1, y) - sample(x - 1, y)) * strength;
+      const dy = (sample(x, y + 1) - sample(x, y - 1)) * strength;
+      const length = Math.hypot(dx, dy, 1);
+      const offset = (y * size + x) * 4;
+      target.data[offset] = Math.round(((-dx / length) * 0.5 + 0.5) * 255);
+      target.data[offset + 1] = Math.round(((dy / length) * 0.5 + 0.5) * 255);
+      target.data[offset + 2] = Math.round(((1 / length) * 0.5 + 0.5) * 255);
+      target.data[offset + 3] = 255;
+    }
+  }
+  context.putImageData(target, 0, 0);
+  return canvas;
+}
+
+function drawAuxiliaryTextures(category: FacadeCategory, variant: number) {
+  const cacheKey = `${category}-${variant}`;
+  const cached = auxiliaryCache.get(cacheKey);
+  if (cached) return cached;
+  const palette = PALETTES[category][variant % PALETTES[category].length];
+  const size = 256;
+  const random = seededRandom((0x85ebca6b ^ variant * 2246822519 ^ category.length * 3266489917) >>> 0);
+  const roughness = createAuxiliaryCanvas(size, palette.style === "curtain" ? "#b8b8b8" : palette.style === "stone" ? "#dddddd" : "#d2d2d2");
+  const height = createAuxiliaryCanvas(size, "#808080");
+  const ao = createAuxiliaryCanvas(size, "#f2f2f2");
+
+  for (let index = 0; index < 850; index++) {
+    const x = random() * size;
+    const y = random() * size;
+    const s = 1 + random() * 4;
+    const delta = Math.round((random() - 0.5) * 24);
+    roughness.context.fillStyle = `rgb(${205 + delta},${205 + delta},${205 + delta})`;
+    roughness.context.globalAlpha = 0.16;
+    roughness.context.fillRect(x, y, s, s);
+    const hTone = 128 + delta;
+    height.context.fillStyle = `rgb(${hTone},${hTone},${hTone})`;
+    height.context.globalAlpha = 0.12;
+    height.context.fillRect(x, y, s, s);
+  }
+  roughness.context.globalAlpha = 1;
+  height.context.globalAlpha = 1;
+
+  if (palette.style === "tile") {
+    for (let y = 0; y < size; y += 12) {
+      height.context.fillStyle = "rgba(48,48,48,.42)";
+      height.context.fillRect(0, y, size, 1);
+      roughness.context.fillStyle = "rgba(155,155,155,.55)";
+      roughness.context.fillRect(0, y, size, 1);
+      ao.context.fillStyle = "rgba(145,145,145,.45)";
+      ao.context.fillRect(0, y, size, 1);
+      const offset = (y / 12) % 2 === 0 ? 0 : 9;
+      for (let x = offset; x < size; x += 18) {
+        height.context.fillRect(x, y, 1, 12);
+        roughness.context.fillRect(x, y, 1, 12);
+        ao.context.fillRect(x, y, 1, 12);
+      }
+    }
+  } else if (palette.style === "stone") {
+    for (let y = 0; y < size; y += 32) {
+      height.context.fillStyle = "rgba(35,35,35,.58)";
+      height.context.fillRect(0, y, size, 2);
+      height.context.fillStyle = "rgba(215,215,215,.18)";
+      height.context.fillRect(0, y + 2, size, 1);
+      roughness.context.fillStyle = "rgba(170,170,170,.6)";
+      roughness.context.fillRect(0, y, size, 2);
+      ao.context.fillStyle = "rgba(130,130,130,.55)";
+      ao.context.fillRect(0, y, size, 2);
+      const offset = (y / 32) % 2 === 0 ? 0 : 32;
+      for (let x = offset; x < size; x += 64) {
+        height.context.fillRect(x, y, 2, 32);
+        roughness.context.fillRect(x, y, 2, 32);
+      }
+    }
+  } else if (palette.style === "curtain") {
+    for (let x = 0; x < size; x += 32) {
+      height.context.fillStyle = "rgba(40,40,40,.46)";
+      height.context.fillRect(x, 0, 3, size);
+      roughness.context.fillStyle = "rgba(120,120,120,.62)";
+      roughness.context.fillRect(x, 0, 3, size);
+    }
+    height.context.fillStyle = "rgba(42,42,42,.46)";
+    height.context.fillRect(0, 0, size, 4);
+    height.context.fillRect(0, size - 12, size, 8);
+  }
+
+  // Floor slab lip / contact occluder at the bottom of each repeating module.
+  const slabGradient = height.context.createLinearGradient(0, size - 24, 0, size);
+  slabGradient.addColorStop(0, "rgba(128,128,128,0)");
+  slabGradient.addColorStop(0.55, "rgba(210,210,210,.42)");
+  slabGradient.addColorStop(1, "rgba(45,45,45,.68)");
+  height.context.fillStyle = slabGradient;
+  height.context.fillRect(0, size - 24, size, 24);
+  const aoGradient = ao.context.createLinearGradient(0, size - 30, 0, size);
+  aoGradient.addColorStop(0, "rgba(170,170,170,0)");
+  aoGradient.addColorStop(1, "rgba(110,110,110,.72)");
+  ao.context.fillStyle = aoGradient;
+  ao.context.fillRect(0, size - 30, size, 30);
+
+  const bundle = { roughness: roughness.canvas, normal: normalCanvasFromHeight(height.canvas, palette.style === "tile" ? 2.8 : 2.0), ao: ao.canvas };
+  auxiliaryCache.set(cacheKey, bundle);
+  return bundle;
+}
+
 export function createFacadeWallMaterial(
   category: FacadeCategory,
   variant: number,
@@ -161,6 +286,7 @@ export function createFacadeWallMaterial(
   const cached = materialCache.get(materialKey);
   if (cached) return cached;
   const canvas = drawFacadeTexture(category, variant);
+  const auxiliary = drawAuxiliaryTextures(category, variant);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
@@ -170,10 +296,26 @@ export function createFacadeWallMaterial(
   // ExtrudeGeometry side-wall V is 1 - height. This offset places a slab line at ground 0.
   map.offset.set(0, -1 / normalizedFloorHeight);
   map.needsUpdate = true;
+  const configureAuxiliaryTexture = (source: HTMLCanvasElement, channel = 0): THREE.CanvasTexture => {
+    const texture = new THREE.CanvasTexture(source);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = Math.min(4, Math.max(1, anisotropy));
+    texture.repeat.copy(map.repeat);
+    texture.offset.copy(map.offset);
+    texture.channel = channel;
+    texture.needsUpdate = true;
+    return texture;
+  };
   const material = new THREE.MeshStandardMaterial({
     map,
+    roughnessMap: configureAuxiliaryTexture(auxiliary.roughness),
+    normalMap: configureAuxiliaryTexture(auxiliary.normal),
+    normalScale: new THREE.Vector2(category === "generic" ? 0.2 : 0.28, category === "generic" ? 0.2 : 0.28),
+    aoMap: configureAuxiliaryTexture(auxiliary.ao, 1),
+    aoMapIntensity: 0.52,
     color: "#ffffff",
-    roughness: 0.86,
+    roughness: 1.0,
     metalness: category === "commercial" ? 0.06 : 0.015,
   });
   materialCache.set(materialKey, material);

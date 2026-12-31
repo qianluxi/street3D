@@ -4,6 +4,13 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { hasBaiduKey, mountBaiduMap } from "./map/BaiduMapAdapter";
 import { createFacadeWallMaterial } from "./render/FacadeTemplates";
+import { analyzeFacadeOrientations, type FacadeSegment } from "./render/FacadeOrientationAnalyzer";
+import {
+  createWindowFrameMaterial,
+  createWindowGlassMaterial,
+  createWindowRevealGeometry,
+  createWindowRevealMaterial,
+} from "./render/WindowAssembly";
 
 type LocalGeometry = { type: "Point" | "LineString" | "MultiLineString" | "Polygon" | "MultiPolygon"; coordinates: any };
 type SceneFeature = { id: string; properties: Record<string, any>; geometry: LocalGeometry };
@@ -25,6 +32,7 @@ type BuildingPart = {
   category: BuildingCategory;
   streetMaterials: [THREE.Material, THREE.Material];
   dataMaterials: [THREE.Material, THREE.Material];
+  primaryFacade?: FacadeSegment;
 };
 type BuildingRecord = {
   featureId: string;
@@ -165,6 +173,7 @@ const renderDiagnostics = {
   visualDetailVisible: false,
   windowInstances: 0,
   windowFrameInstances: 0,
+  windowRevealInstances: 0,
   windowSillInstances: 0,
   windowMullionInstances: 0,
   balconyInstances: 0,
@@ -176,7 +185,11 @@ const renderDiagnostics = {
   entranceCanopyInstances: 0,
   storefrontInstances: 0,
   acUnitInstances: 0,
+  stringCourseInstances: 0,
+  stairCoreInstances: 0,
   unknownOutlineInstances: 0,
+  primaryStreetFacades: 0,
+  entranceStreetFacing: 0,
   environmentReflections: true,
   fps: 0,
   drawCalls: 0,
@@ -301,6 +314,8 @@ function addBuildings(features: SceneFeature[]): void {
       if (!shape) continue;
       const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, steps: 1 });
       geometry.rotateX(-Math.PI / 2);
+      const facadeUv = geometry.getAttribute("uv");
+      if (facadeUv) geometry.setAttribute("uv1", facadeUv.clone());
       const mesh = new THREE.Mesh(geometry, [materialSet.roof, materialSet.wall]);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -465,14 +480,28 @@ function addTrees(features: SceneFeature[], rows: SceneFeature[]): void {
   }
 }
 
+function collectRoadCenterlines(): [number, number][][] {
+  const roads: [number, number][][] = [];
+  for (const layerName of ["roads", "route_centerline"]) {
+    for (const feature of sceneData.layers[layerName] ?? []) {
+      for (const line of lineParts(feature.geometry)) {
+        if (line.length >= 2) roads.push(line.map(([east, north]) => [Number(east), Number(north)]));
+      }
+    }
+  }
+  return roads;
+}
+
 function addProceduralVisualDetails(): void {
   groups.visual_detail.userData = {
     visualOnly: true,
     visualOrigin: "procedural_street_profile",
     modifiesAuthoritativeData: false,
   };
+  const roadCenterlines = collectRoadCenterlines();
   const windowMatrices: THREE.Matrix4[] = [];
   const frameMatrices: THREE.Matrix4[] = [];
+  const revealMatrices: THREE.Matrix4[] = [];
   const sillMatrices: THREE.Matrix4[] = [];
   const mullionMatrices: THREE.Matrix4[] = [];
   const balconyMatrices: THREE.Matrix4[] = [];
@@ -484,6 +513,8 @@ function addProceduralVisualDetails(): void {
   const canopyMatrices: THREE.Matrix4[] = [];
   const storefrontMatrices: THREE.Matrix4[] = [];
   const acUnitMatrices: THREE.Matrix4[] = [];
+  const stringCourseMatrices: THREE.Matrix4[] = [];
+  const stairCoreMatrices: THREE.Matrix4[] = [];
   const dummy = new THREE.Object3D();
   const yAxis = new THREE.Vector3(0, 1, 0);
   const basis = new THREE.Matrix4();
@@ -511,71 +542,110 @@ function addProceduralVisualDetails(): void {
 
   for (const record of buildingRecords.values()) {
     for (const part of record.parts) {
-      if (part.detailLevel === "minimal" || part.detailLevel === "low_detail") continue;
       const outer = part.rings[0];
       if (!outer || outer.length < 4) continue;
+      const facades = analyzeFacadeOrientations(outer, roadCenterlines);
+      const primaryFacade = facades.find((facade) => facade.role === "front");
+      if (primaryFacade) part.primaryFacade = primaryFacade;
+      if (part.detailLevel === "minimal" || part.detailLevel === "low_detail") continue;
+      if (primaryFacade) renderDiagnostics.primaryStreetFacades += 1;
       const props = part.props;
       const { floors, floorHeight, hasRecordedFloors } = visualFloorMetrics(props, part.height, part.detailLevel);
       const hasBase = part.height >= 5.5;
       const baseHeight = hasBase ? Math.min(3.6, Math.max(2.7, part.height * 0.34)) : 0;
-      const entranceCandidates = outer
-        .map((point, index) => ({
-          index,
-          length: Math.hypot(outer[(index + 1) % outer.length][0] - point[0], outer[(index + 1) % outer.length][1] - point[1]),
-        }))
-        .filter((edge) => edge.length >= 4.2);
-      const entranceEdgeIndex = entranceCandidates.length
-        ? entranceCandidates[visualHash(part.featureId) % entranceCandidates.length].index
-        : -1;
-      const baySpacing = part.category === "commercial" ? 2.8 : part.category === "public" ? 3.6 : part.category === "residential" ? 3.2 : 3.4;
-      const signedArea = outer.reduce((sum, point, index) => {
-        const next = outer[(index + 1) % outer.length];
-        return sum + point[0] * next[1] - next[0] * point[1];
-      }, 0);
-      const ccw = signedArea >= 0;
-      for (let edgeIndex = 0; edgeIndex < outer.length; edgeIndex++) {
-        const start = outer[edgeIndex];
-        const end = outer[(edgeIndex + 1) % outer.length];
-        const dx = end[0] - start[0];
-        const dy = end[1] - start[1];
-        const edgeLength = Math.hypot(dx, dy);
+      const baseBaySpacing = part.category === "commercial" ? 2.8 : part.category === "public" ? 3.6 : part.category === "residential" ? 3.2 : 3.4;
+      for (const facade of facades) {
+        const start = facade.start;
+        const tx = facade.tangent[0];
+        const ty = facade.tangent[1];
+        const nx = facade.outward[0];
+        const ny = facade.outward[1];
+        const edgeLength = facade.length;
         if (edgeLength < 1.8) continue;
-        const tx = dx / edgeLength;
-        const ty = dy / edgeLength;
-        const nx = ccw ? ty : -ty;
-        const ny = ccw ? -tx : tx;
+        const isFront = facade.role === "front";
+        const isRear = facade.role === "rear";
+        const baySpacing = baseBaySpacing * (isFront ? 1 : facade.role === "rear" ? 1.12 : 1.3);
         const tangent3 = new THREE.Vector3(tx, 0, -ty);
         const normal3 = new THREE.Vector3(nx, 0, -ny);
         basis.makeBasis(tangent3, yAxis, normal3);
         const facadeQuaternion = new THREE.Quaternion().setFromRotationMatrix(basis);
         const bays = Math.max(1, Math.floor(edgeLength / baySpacing));
         const spacing = edgeLength / bays;
+        const coreBayIndex = isFront && part.category === "residential" && bays >= 3
+          ? visualHash(part.featureId) % bays
+          : -1;
+        if (coreBayIndex >= 0 && hasBase) {
+          const coreAlong = (coreBayIndex + 0.5) * spacing;
+          pushMatrix(
+            stairCoreMatrices,
+            start[0] + tx * coreAlong + nx * 0.105,
+            start[1] + ty * coreAlong + ny * 0.105,
+            (part.height + baseHeight) / 2,
+            Math.min(1.85, spacing * 0.62),
+            part.height - baseHeight,
+            0.17,
+            facadeQuaternion,
+          );
+        }
+        if (hasBase && floors >= 2) {
+          for (let bandFloor = 1; bandFloor < floors; bandFloor++) {
+            const bandY = floorHeight * bandFloor;
+            if (bandY <= baseHeight + 0.4 || bandY >= part.height - 0.25) continue;
+            pushMatrix(
+              stringCourseMatrices,
+              start[0] + tx * (edgeLength * 0.5) + nx * 0.135,
+              start[1] + ty * (edgeLength * 0.5) + ny * 0.135,
+              bandY,
+              edgeLength + 0.03,
+              0.095,
+              0.22,
+              facadeQuaternion,
+            );
+          }
+        }
         const windowWidth = spacing * (part.category === "commercial" ? 0.76 : part.category === "public" ? 0.58 : 0.52);
         const windowHeight = Math.min(
           part.category === "public" ? 1.75 : 1.5,
           Math.max(0.75, floorHeight * (part.category === "commercial" ? 0.66 : 0.5)),
         );
         const startFloor = hasBase ? 1 : 0;
-        const glassWidth = windowWidth * 0.78;
-        const glassHeight = windowHeight * 0.78;
+        const glassWidth = windowWidth * 0.82;
+        const glassHeight = windowHeight * 0.82;
         for (let floor = startFloor; floor < floors && windowMatrices.length < maxWindows; floor++) {
           const centerY = floorHeight * (floor + 0.5);
           for (let bay = 0; bay < bays && windowMatrices.length < maxWindows; bay++) {
+            if (bay === coreBayIndex) continue;
+            if (
+              !isFront
+              && part.category !== "commercial"
+              && part.category !== "public"
+              && (bay + facade.index + (isRear ? 1 : 0)) % (isRear ? 4 : 3) === 0
+            ) continue;
             const along = (bay + 0.5) * spacing;
             pushMatrix(
               windowMatrices,
-              start[0] + tx * along + nx * 0.058,
-              start[1] + ty * along + ny * 0.058,
+              start[0] + tx * along + nx * 0.027,
+              start[1] + ty * along + ny * 0.027,
               centerY,
               glassWidth,
               glassHeight,
-              0.045,
+              0.02,
+              facadeQuaternion,
+            );
+            pushMatrix(
+              revealMatrices,
+              start[0] + tx * along + nx * 0.073,
+              start[1] + ty * along + ny * 0.073,
+              centerY,
+              windowWidth,
+              windowHeight,
+              1,
               facadeQuaternion,
             );
             pushMatrix(
               frameMatrices,
-              start[0] + tx * along + nx * 0.082,
-              start[1] + ty * along + ny * 0.082,
+              start[0] + tx * along + nx * 0.126,
+              start[1] + ty * along + ny * 0.126,
               centerY,
               windowWidth,
               windowHeight,
@@ -586,8 +656,8 @@ function addProceduralVisualDetails(): void {
             if (richerWindow) {
               pushMatrix(
                 sillMatrices,
-                start[0] + tx * along + nx * 0.13,
-                start[1] + ty * along + ny * 0.13,
+                start[0] + tx * along + nx * 0.17,
+                start[1] + ty * along + ny * 0.17,
                 centerY - windowHeight * 0.5 - 0.07,
                 windowWidth + 0.22,
                 0.085,
@@ -597,8 +667,8 @@ function addProceduralVisualDetails(): void {
               if (windowWidth > 1.02) {
                 pushMatrix(
                   mullionMatrices,
-                  start[0] + tx * along + nx * 0.087,
-                  start[1] + ty * along + ny * 0.087,
+                  start[0] + tx * along + nx * 0.129,
+                  start[1] + ty * along + ny * 0.129,
                   centerY,
                   0.052,
                   windowHeight * 0.74,
@@ -610,7 +680,7 @@ function addProceduralVisualDetails(): void {
             if (
               part.category === "residential"
               && acUnitMatrices.length < maxAcUnits
-              && visualHash(`${part.featureId}:${edgeIndex}:${floor}:${bay}`) % 17 === 0
+              && visualHash(`${part.featureId}:${facade.index}:${floor}:${bay}`) % (isFront ? 23 : isRear ? 11 : 14) === 0
             ) {
               const acAlong = along + spacing * 0.31;
               pushMatrix(
@@ -630,7 +700,8 @@ function addProceduralVisualDetails(): void {
           const midEast = start[0] + tx * (edgeLength * 0.5) + nx * 0.075;
           const midNorth = start[1] + ty * (edgeLength * 0.5) + ny * 0.075;
           pushMatrix(basePanelMatrices, midEast, midNorth, baseHeight / 2, edgeLength + 0.04, baseHeight, 0.16, facadeQuaternion);
-          if (edgeIndex === entranceEdgeIndex) {
+          if (isFront && primaryFacade === facade && edgeLength >= 4.2) {
+            renderDiagnostics.entranceStreetFacing += 1;
             if (part.category === "commercial" || part.category === "public") {
               const shopBays = Math.max(1, Math.floor((edgeLength - 1.2) / 2.8));
               const shopSpacing = (edgeLength - 1.2) / shopBays;
@@ -688,6 +759,7 @@ function addProceduralVisualDetails(): void {
           && part.category === "residential"
           && floors >= 2
           && edgeLength >= 5.5
+          && (isFront || isRear)
         ) {
           const balconyBays = Math.max(1, Math.floor(edgeLength / 3.6));
           const balconySpacing = edgeLength / balconyBays;
@@ -695,6 +767,7 @@ function addProceduralVisualDetails(): void {
             for (let bay = 0; bay < balconyBays && balconyMatrices.length < maxBalconies; bay++) {
               if ((bay + floor) % 2 !== 0) continue;
               const along = (bay + 0.5) * balconySpacing;
+              if (coreBayIndex >= 0 && isFront && Math.abs(along - (coreBayIndex + 0.5) * spacing) < spacing * 0.55) continue;
               const east = start[0] + tx * along + nx * 0.34;
               const north = start[1] + ty * along + ny * 0.34;
               const balconyWidth = Math.min(1.9, balconySpacing * 0.6);
@@ -781,44 +854,7 @@ function addProceduralVisualDetails(): void {
     return matrices.length;
   };
 
-  const createWindowFrameMaterial = (): THREE.MeshStandardMaterial => {
-    // A low-cost, instanced planar frame with an alpha-cut centre. Glass sits slightly
-    // behind it for parallax, while protruding sills/balconies carry physical depth.
-    const canvas = document.createElement("canvas");
-    canvas.width = 64;
-    canvas.height = 64;
-    const context = canvas.getContext("2d")!;
-    context.clearRect(0, 0, 64, 64);
-    context.fillStyle = "#364146";
-    context.fillRect(0, 0, 64, 64);
-    context.clearRect(8, 8, 48, 48);
-    context.strokeStyle = "rgba(222,230,231,.34)";
-    context.lineWidth = 1.5;
-    context.strokeRect(1, 1, 62, 62);
-    context.strokeStyle = "rgba(15,20,22,.42)";
-    context.strokeRect(8, 8, 48, 48);
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.MeshStandardMaterial({
-      map,
-      roughness: 0.48,
-      metalness: 0.3,
-      transparent: true,
-      alphaTest: 0.25,
-      side: THREE.DoubleSide,
-    });
-  };
-  const windowGlassMaterial = new THREE.MeshPhysicalMaterial({
-    color: "#6d8f9f",
-    roughness: 0.19,
-    metalness: 0.28,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.18,
-    envMapIntensity: 1.3,
-    emissive: "#15252d",
-    emissiveIntensity: 0.06,
-    side: THREE.DoubleSide,
-  });
+  const windowGlassMaterial = createWindowGlassMaterial();
 
   renderDiagnostics.windowInstances = addInstances(
     "procedural_windows",
@@ -827,6 +863,14 @@ function addProceduralVisualDetails(): void {
     windowGlassMaterial,
     false,
     false,
+  );
+  renderDiagnostics.windowRevealInstances = addInstances(
+    "procedural_window_reveals",
+    revealMatrices,
+    createWindowRevealGeometry(),
+    createWindowRevealMaterial(),
+    false,
+    true,
   );
   renderDiagnostics.windowFrameInstances = addInstances(
     "procedural_window_frames",
@@ -928,6 +972,22 @@ function addProceduralVisualDetails(): void {
     acUnitMatrices,
     new THREE.BoxGeometry(1, 1, 1),
     new THREE.MeshStandardMaterial({ color: "#b6b9b3", roughness: 0.72, metalness: 0.12 }),
+    true,
+    true,
+  );
+  renderDiagnostics.stringCourseInstances = addInstances(
+    "procedural_floor_string_courses",
+    stringCourseMatrices,
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: "#b3aea3", roughness: 0.9, metalness: 0.0 }),
+    true,
+    true,
+  );
+  renderDiagnostics.stairCoreInstances = addInstances(
+    "procedural_stair_elevator_cores",
+    stairCoreMatrices,
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: "#b7ae9e", roughness: 0.88, metalness: 0.0 }),
     true,
     true,
   );
@@ -1128,27 +1188,78 @@ function propertyText(p: Record<string, any>): string {
   return lines.join("\n");
 }
 
+function representativeBuilding(kind: "facade" | "window" | "detail" | "unknown"): BuildingRecord | undefined {
+  const records = [...buildingRecords.values()];
+  if (kind === "unknown") {
+    return records
+      .filter((record) => record.props.height_source === "unknown")
+      .sort((a, b) => Number(Boolean(b.props.name)) - Number(Boolean(a.props.name)) || b.parts.length - a.parts.length)[0];
+  }
+  const eligible = records.filter((record) => record.parts.some((part) => part.primaryFacade && (part.detailLevel === "generic" || part.detailLevel === "floors_known" || part.detailLevel === "full")));
+  const maxHeight = (record: BuildingRecord): number => Math.max(...record.parts.map((part) => part.height));
+  if (kind === "detail") {
+    const generic = eligible.filter((record) => record.parts.some((part) => part.detailLevel === "generic"));
+    return (generic.length ? generic : eligible).sort((a, b) => maxHeight(b) - maxHeight(a))[0];
+  }
+  const measured = eligible.filter((record) => record.parts.some((part) => part.detailLevel === "floors_known" || part.detailLevel === "full"));
+  return (measured.length ? measured : eligible).sort((a, b) => maxHeight(b) - maxHeight(a))[0];
+}
+
+function cameraOnRepresentative(kind: "facade" | "window" | "detail" | "unknown", featureId?: string): boolean {
+  const selected = featureId ? buildingRecords.get(featureId) : representativeBuilding(kind);
+  if (!selected) return false;
+  const part = selected.parts.find((item) => item.primaryFacade && (kind === "unknown" || item.detailLevel !== "minimal" && item.detailLevel !== "low_detail"));
+  const facade = part?.primaryFacade;
+  if (!part || !facade) {
+    const box = new THREE.Box3();
+    selected.parts.forEach((item) => box.expandByObject(item.mesh));
+    const target = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const radius = Math.max(size.x, size.z, size.y, 22);
+    controls.target.copy(target);
+    camera.position.set(target.x + radius, target.y + radius * 0.75, target.z + radius);
+    return true;
+  }
+  const normal = new THREE.Vector3(facade.outward[0], 0, -facade.outward[1]);
+  const tangent = new THREE.Vector3(facade.tangent[0], 0, -facade.tangent[1]);
+  const facadeMid = threePoint(facade.midpoint, 0);
+  if (kind === "window") {
+    const metrics = visualFloorMetrics(part.props, part.height, part.detailLevel);
+    const startFloor = part.height >= 5.5 ? 1 : 0;
+    const alongOffset = facade.length * 0.2;
+    const target = facadeMid.clone().addScaledVector(tangent, alongOffset);
+    target.y = metrics.floorHeight * (startFloor + 0.5);
+    const distance = Math.max(5.2, Math.min(8.5, metrics.floorHeight * 1.85));
+    controls.target.copy(target);
+    camera.position.copy(target).addScaledVector(normal, distance).addScaledVector(tangent, distance * 0.32);
+    camera.position.y += 0.35;
+    return true;
+  }
+  const target = facadeMid.clone();
+  target.y = kind === "unknown" ? part.height * 0.48 : part.height * 0.5;
+  const distance = kind === "detail"
+    ? Math.max(18, Math.min(42, part.height * 1.75 + facade.length * 0.42))
+    : Math.max(14, Math.min(36, part.height * 1.55 + facade.length * 0.35));
+  controls.target.copy(target);
+  if (kind === "facade") {
+    camera.position.copy(target).addScaledVector(normal, distance).addScaledVector(tangent, distance * 0.06);
+    camera.position.y += part.height * 0.06;
+  } else if (kind === "detail") {
+    camera.position.copy(target).addScaledVector(normal, distance * 0.76).addScaledVector(tangent, distance * 0.72);
+    camera.position.y += distance * 0.42;
+  } else {
+    camera.position.copy(target).addScaledVector(normal, distance * 0.95).addScaledVector(tangent, distance * 0.28);
+    camera.position.y += distance * 0.38;
+  }
+  return true;
+}
+
 function setView(kind: string): void {
   const center = bounds.getCenter(new THREE.Vector3());
   const size = bounds.getSize(new THREE.Vector3());
   const radius = Math.max(size.x, size.z, 300);
-  if (kind === "detail") {
-    const target = [...buildingRecords.values()]
-      .filter((record) => record.parts.some((part) => part.detailLevel === "generic" || part.detailLevel === "floors_known" || part.detailLevel === "full"))
-      .sort((a, b) => Math.max(...b.parts.map((part) => part.height)) - Math.max(...a.parts.map((part) => part.height)))[0];
-    if (target) {
-      const box = new THREE.Box3();
-      target.parts.forEach((part) => box.expandByObject(part.mesh));
-      const targetCenter = box.getCenter(new THREE.Vector3());
-      const targetSize = box.getSize(new THREE.Vector3());
-      const localRadius = Math.max(targetSize.x, targetSize.z, targetSize.y, 22);
-      controls.target.copy(targetCenter);
-      camera.position.set(
-        targetCenter.x + localRadius * 1.05,
-        targetCenter.y + localRadius * 0.82,
-        targetCenter.z + localRadius * 1.05,
-      );
-    }
+  if (kind === "detail" || kind === "facade" || kind === "window") {
+    cameraOnRepresentative(kind as "detail" | "facade" | "window");
   } else if (kind === "street") {
     const route = sceneData.layers.route_centerline?.[0];
     const coords = route?.geometry.coordinates ?? [];
@@ -1163,7 +1274,7 @@ function setView(kind: string): void {
     controls.target.copy(center);
     camera.position.set(center.x - radius * 0.55 * scale, radius * 0.72 * scale, center.z + radius * 0.62 * scale);
   }
-  camera.near = kind === "street" || kind === "detail" ? 0.1 : 0.5;
+  camera.near = kind === "street" || kind === "detail" || kind === "facade" || kind === "window" ? 0.08 : 0.5;
   camera.far = 7000;
   camera.updateProjectionMatrix();
   controls.update();
@@ -1456,6 +1567,22 @@ async function boot(): Promise<void> {
     setUnknownPreviewForTest(visible: boolean) {
       unknownPreviewInput.checked = visible;
       setUnknownPreviewVisibility(visible);
+    },
+    focusBuilding(featureId: string, kind: "facade" | "detail" | "window" | "unknown") {
+      const focused = cameraOnRepresentative(kind, featureId);
+      camera.near = 0.08;
+      camera.far = 7000;
+      camera.updateProjectionMatrix();
+      controls.update();
+      return focused;
+    },
+    focusRepresentative(kind: "facade" | "detail" | "window" | "unknown") {
+      const focused = cameraOnRepresentative(kind);
+      camera.near = 0.08;
+      camera.far = 7000;
+      camera.updateProjectionMatrix();
+      controls.update();
+      return focused;
     },
     reviewCandidateCount: reviewCandidates.length,
     reviewState() {

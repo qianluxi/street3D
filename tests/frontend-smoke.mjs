@@ -148,7 +148,16 @@ await page.screenshot({ path: dataModeBirdPath });
 const dataModeState = await page.evaluate(() => window.__wensan3d.getRenderState());
 await page.locator('[data-render-profile="street"]').click();
 await page.waitForTimeout(750);
-const streetModeState = await page.evaluate(() => window.__wensan3d.getRenderState());
+let streetModeState = await page.evaluate(() => window.__wensan3d.getRenderState());
+const fpsSamples = [];
+for (let sample = 0; sample < 5; sample++) {
+  await page.waitForTimeout(650);
+  const sampleState = await page.evaluate(() => window.__wensan3d.getRenderState());
+  fpsSamples.push(sampleState.fps);
+  streetModeState = sampleState;
+}
+const sortedFpsSamples = [...fpsSamples].sort((a, b) => a - b);
+const medianFps = sortedFpsSamples[Math.floor(sortedFpsSamples.length / 2)];
 const renderProfileNote = (await page.locator("#render-profile-note").textContent()) ?? "";
 const renderMetricsText = (await page.locator("#render-metrics").textContent()) ?? "";
 const streetModeBirdPath = path.join(visualQaDir, "02_street_mode_bird.png");
@@ -157,6 +166,18 @@ await page.locator('button[data-view="detail"]').click();
 await page.waitForTimeout(450);
 const streetModeDetailPath = path.join(visualQaDir, "03_street_mode_detail.png");
 await page.screenshot({ path: streetModeDetailPath });
+await page.locator('button[data-view="facade"]').click();
+await page.waitForTimeout(400);
+const facadeFrontPath = path.join(visualQaDir, "05_street_facade_front.png");
+await page.screenshot({ path: facadeFrontPath });
+await page.locator('button[data-view="window"]').click();
+await page.waitForTimeout(400);
+const windowCloseupPath = path.join(visualQaDir, "06_window_closeup.png");
+await page.screenshot({ path: windowCloseupPath });
+const unknownFocused = await page.evaluate(() => window.__wensan3d.focusRepresentative("unknown"));
+await page.waitForTimeout(350);
+const unknownSimplifiedPath = path.join(visualQaDir, "07_unknown_simplified.png");
+await page.screenshot({ path: unknownSimplifiedPath });
 await page.locator('button[data-view="street"]').click();
 await page.waitForTimeout(350);
 const streetModeStreetPath = path.join(visualQaDir, "04_street_mode_street.png");
@@ -187,6 +208,7 @@ const visualProfileOk =
   dataModeState.windowInstances > 0 &&
   dataModeState.windowInstances <= 5500 &&
   dataModeState.windowFrameInstances === dataModeState.windowInstances &&
+  dataModeState.windowRevealInstances === dataModeState.windowInstances &&
   dataModeState.windowSillInstances > 0 &&
   dataModeState.windowMullionInstances > 0 &&
   dataModeState.balconyInstances > 0 &&
@@ -196,6 +218,10 @@ const visualProfileOk =
   dataModeState.entranceInstances > 0 &&
   dataModeState.entranceCanopyInstances > 0 &&
   dataModeState.acUnitInstances > 0 &&
+  dataModeState.stringCourseInstances > 0 &&
+  dataModeState.stairCoreInstances > 0 &&
+  dataModeState.primaryStreetFacades > 0 &&
+  dataModeState.entranceStreetFacing === dataModeState.entranceInstances &&
   dataModeState.environmentReflections === true &&
   dataModeState.unknownOutlineInstances === 59 &&
   dataModeState.detailCounts.minimal === 59 &&
@@ -207,6 +233,9 @@ const visualProfileOk =
   streetModeState.shadows === true &&
   streetModeState.drawCalls > 0 &&
   streetModeState.triangles > 0 &&
+  fpsSamples.length === 5 &&
+  fpsSamples.every((value) => Number.isFinite(value) && value > 0) &&
+  medianFps > 0 &&
   renderProfileNote.includes("程序化视觉表现") &&
   renderMetricsText.startsWith("性能指标：") &&
   !renderMetricsText.includes("等待") &&
@@ -218,6 +247,7 @@ const visualProfileOk =
   dataModeRestoredState.visualDetailVisible === false &&
   streetModeRestoredState.profile === "street" &&
   streetModeRestoredState.visualDetailVisible === true &&
+  unknownFocused === true &&
   JSON.stringify(sourceCountsAfterProfiles) === JSON.stringify(sourceCounts) &&
   visualDetailMeta.visualOnly === true &&
   visualDetailMeta.visualOrigin === "procedural_street_profile" &&
@@ -335,6 +365,7 @@ console.log(JSON.stringify({
     visualDetailVisible: streetModeState.visualDetailVisible,
     windowInstances: streetModeState.windowInstances,
     windowFrameInstances: streetModeState.windowFrameInstances,
+    windowRevealInstances: streetModeState.windowRevealInstances,
     windowSillInstances: streetModeState.windowSillInstances,
     windowMullionInstances: streetModeState.windowMullionInstances,
     balconyInstances: streetModeState.balconyInstances,
@@ -346,10 +377,16 @@ console.log(JSON.stringify({
     entranceCanopyInstances: streetModeState.entranceCanopyInstances,
     storefrontInstances: streetModeState.storefrontInstances,
     acUnitInstances: streetModeState.acUnitInstances,
+    stringCourseInstances: streetModeState.stringCourseInstances,
+    stairCoreInstances: streetModeState.stairCoreInstances,
+    primaryStreetFacades: streetModeState.primaryStreetFacades,
+    entranceStreetFacing: streetModeState.entranceStreetFacing,
     environmentReflections: streetModeState.environmentReflections,
     unknownOutlineInstances: streetModeState.unknownOutlineInstances,
     detailCounts: streetModeState.detailCounts,
     fps: streetModeState.fps,
+    fpsSamples,
+    medianFps,
     drawCalls: streetModeState.drawCalls,
     triangles: streetModeState.triangles,
     unknownPreviewVisible: streetModeState.unknownPreviewVisible,
@@ -364,6 +401,9 @@ console.log(JSON.stringify({
       "reports/visual_qa/02_street_mode_bird.png",
       "reports/visual_qa/03_street_mode_detail.png",
       "reports/visual_qa/04_street_mode_street.png",
+      "reports/visual_qa/05_street_facade_front.png",
+      "reports/visual_qa/06_window_closeup.png",
+      "reports/visual_qa/07_unknown_simplified.png",
     ],
   },
   sourceCounts,
