@@ -172,6 +172,7 @@ const facadeFrontPath = path.join(visualQaDir, "05_street_facade_front.png");
 await page.screenshot({ path: facadeFrontPath });
 await page.locator('button[data-view="window"]').click();
 await page.waitForTimeout(400);
+const nearWindowState = await page.evaluate(() => window.__wensan3d.getRenderState());
 const windowCloseupPath = path.join(visualQaDir, "06_window_closeup.png");
 await page.screenshot({ path: windowCloseupPath });
 const unknownFocused = await page.evaluate(() => window.__wensan3d.focusRepresentative("unknown"));
@@ -184,13 +185,22 @@ const streetModeStreetPath = path.join(visualQaDir, "04_street_mode_street.png")
 await page.screenshot({ path: streetModeStreetPath });
 await page.locator('button[data-view="bird"]').click();
 await page.waitForTimeout(400);
+const visibleBatchesBeforeUnknownOff = await page.evaluate(
+  () => window.__wensan3d.groups.building_batches.children.filter((mesh) => mesh.visible).length,
+);
 await page.locator("#show-unknown-preview").uncheck();
 await page.waitForTimeout(120);
 const hiddenUnknownMeshes = await page.evaluate(() => window.__wensan3d.groups.buildings.children.filter((mesh) => !mesh.visible).length);
+const visibleBatchesUnknownOff = await page.evaluate(
+  () => window.__wensan3d.groups.building_batches.children.filter((mesh) => mesh.visible).length,
+);
 const unknownOffState = await page.evaluate(() => window.__wensan3d.getRenderState());
 await page.locator("#show-unknown-preview").check();
 await page.waitForTimeout(120);
 const hiddenUnknownMeshesRestored = await page.evaluate(() => window.__wensan3d.groups.buildings.children.filter((mesh) => !mesh.visible).length);
+const visibleBatchesUnknownOn = await page.evaluate(
+  () => window.__wensan3d.groups.building_batches.children.filter((mesh) => mesh.visible).length,
+);
 const unknownOnState = await page.evaluate(() => window.__wensan3d.getRenderState());
 await page.locator('[data-render-profile="data"]').click();
 await page.waitForTimeout(120);
@@ -209,17 +219,28 @@ const visualProfileOk =
   dataModeState.windowInstances <= 5500 &&
   dataModeState.windowFrameInstances === dataModeState.windowInstances &&
   dataModeState.windowRevealInstances === dataModeState.windowInstances &&
-  dataModeState.windowSillInstances > 0 &&
+  dataModeState.windowSillInstances === dataModeState.windowInstances &&
+  dataModeState.windowLintelInstances === dataModeState.windowInstances &&
   dataModeState.windowMullionInstances > 0 &&
+  dataModeState.windowMullionInstances <= dataModeState.windowInstances &&
   dataModeState.balconyInstances > 0 &&
   dataModeState.balconyRailInstances === dataModeState.balconyInstances &&
+  dataModeState.balconySideInstances === dataModeState.balconyInstances * 2 &&
+  dataModeState.balconyDoorInstances === dataModeState.balconyInstances &&
   dataModeState.parapetInstances > 0 &&
+  dataModeState.parapetCopingInstances === dataModeState.parapetInstances &&
   dataModeState.basePanelInstances > 0 &&
   dataModeState.entranceInstances > 0 &&
   dataModeState.entranceCanopyInstances > 0 &&
+  dataModeState.entranceStepInstances === dataModeState.entranceInstances &&
   dataModeState.acUnitInstances > 0 &&
   dataModeState.stringCourseInstances > 0 &&
   dataModeState.stairCoreInstances > 0 &&
+  dataModeState.facadeTemplateKinds >= 6 &&
+  dataModeState.windowFrameGeometry === "solid_bars" &&
+  dataModeState.buildingRenderMode === "batched" &&
+  dataModeState.buildingBatchMeshes >= 8 &&
+  dataModeState.buildingBatchMeshes <= 30 &&
   dataModeState.primaryStreetFacades > 0 &&
   dataModeState.entranceStreetFacing === dataModeState.entranceInstances &&
   dataModeState.environmentReflections === true &&
@@ -232,7 +253,15 @@ const visualProfileOk =
   streetModeState.visualDetailVisible === true &&
   streetModeState.shadows === true &&
   streetModeState.drawCalls > 0 &&
+  streetModeState.drawCalls < 250 &&
   streetModeState.triangles > 0 &&
+  streetModeState.lodLevel === "overview" &&
+  streetModeState.fineDetailVisible === false &&
+  nearWindowState.lodLevel === "near" &&
+  nearWindowState.fineDetailVisible === true &&
+  nearWindowState.drawCalls > 0 &&
+  nearWindowState.drawCalls < 250 &&
+  nearWindowState.triangles > streetModeState.triangles &&
   fpsSamples.length === 5 &&
   fpsSamples.every((value) => Number.isFinite(value) && value > 0) &&
   medianFps > 0 &&
@@ -240,6 +269,8 @@ const visualProfileOk =
   renderMetricsText.startsWith("性能指标：") &&
   !renderMetricsText.includes("等待") &&
   hiddenUnknownMeshes === 59 &&
+  visibleBatchesUnknownOff < visibleBatchesBeforeUnknownOff &&
+  visibleBatchesUnknownOn === visibleBatchesBeforeUnknownOff &&
   unknownOffState.unknownPreviewVisible === false &&
   hiddenUnknownMeshesRestored === 0 &&
   unknownOnState.unknownPreviewVisible === true &&
@@ -332,6 +363,10 @@ const ok =
   buildingCounts.features === report.counts.buildings &&
   renderInfo.shadows === true &&
   renderInfo.facadeMaterial === "MeshStandardMaterial" &&
+  renderInfo.windowFrameGeometry === "solid_bars" &&
+  renderInfo.buildingRenderMode === "batched" &&
+  renderInfo.buildingBatchMeshes >= 8 &&
+  renderInfo.buildingBatchMeshes <= 30 &&
   renderInfo.skyShader === true &&
   renderInfo.clusteredTreeCanopy === true &&
   treeInstanceCount === report.counts.trees &&
@@ -367,20 +402,31 @@ console.log(JSON.stringify({
     windowFrameInstances: streetModeState.windowFrameInstances,
     windowRevealInstances: streetModeState.windowRevealInstances,
     windowSillInstances: streetModeState.windowSillInstances,
+    windowLintelInstances: streetModeState.windowLintelInstances,
     windowMullionInstances: streetModeState.windowMullionInstances,
     balconyInstances: streetModeState.balconyInstances,
     balconyRailInstances: streetModeState.balconyRailInstances,
+    balconySideInstances: streetModeState.balconySideInstances,
+    balconyDoorInstances: streetModeState.balconyDoorInstances,
     parapetInstances: streetModeState.parapetInstances,
+    parapetCopingInstances: streetModeState.parapetCopingInstances,
     rooftopEquipmentInstances: streetModeState.rooftopEquipmentInstances,
     basePanelInstances: streetModeState.basePanelInstances,
     entranceInstances: streetModeState.entranceInstances,
     entranceCanopyInstances: streetModeState.entranceCanopyInstances,
+    entranceStepInstances: streetModeState.entranceStepInstances,
     storefrontInstances: streetModeState.storefrontInstances,
     acUnitInstances: streetModeState.acUnitInstances,
     stringCourseInstances: streetModeState.stringCourseInstances,
     stairCoreInstances: streetModeState.stairCoreInstances,
+    sunshadeInstances: streetModeState.sunshadeInstances,
     primaryStreetFacades: streetModeState.primaryStreetFacades,
     entranceStreetFacing: streetModeState.entranceStreetFacing,
+    windowFrameGeometry: streetModeState.windowFrameGeometry,
+    buildingRenderMode: streetModeState.buildingRenderMode,
+    buildingBatchMeshes: streetModeState.buildingBatchMeshes,
+    facadeTemplateKinds: streetModeState.facadeTemplateKinds,
+    facadeTemplateCounts: streetModeState.facadeTemplateCounts,
     environmentReflections: streetModeState.environmentReflections,
     unknownOutlineInstances: streetModeState.unknownOutlineInstances,
     detailCounts: streetModeState.detailCounts,
@@ -389,6 +435,20 @@ console.log(JSON.stringify({
     medianFps,
     drawCalls: streetModeState.drawCalls,
     triangles: streetModeState.triangles,
+    lodLevel: streetModeState.lodLevel,
+    fineDetailVisible: streetModeState.fineDetailVisible,
+    nearWindow: {
+      lodLevel: nearWindowState.lodLevel,
+      fineDetailVisible: nearWindowState.fineDetailVisible,
+      cameraTargetDistance: nearWindowState.cameraTargetDistance,
+      drawCalls: nearWindowState.drawCalls,
+      triangles: nearWindowState.triangles,
+      geometries: nearWindowState.geometries,
+      textures: nearWindowState.textures,
+    },
+    visibleBatchesBeforeUnknownOff,
+    visibleBatchesUnknownOff,
+    visibleBatchesUnknownOn,
     unknownPreviewVisible: streetModeState.unknownPreviewVisible,
     hiddenUnknownMeshes,
     hiddenUnknownMeshesRestored,

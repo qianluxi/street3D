@@ -2,6 +2,18 @@ import * as THREE from "three";
 
 export type FacadeCategory = "residential" | "commercial" | "public" | "generic";
 
+export type FacadeTemplate = {
+  name: string;
+  baySpacing: number;
+  windowWidthRatio: number;
+  windowHeightRatio: number;
+  maxWindowHeight: number;
+  minMullionWidth: number;
+  stringCourses: boolean;
+  stairCore: boolean;
+  sunshades: boolean;
+};
+
 type FacadePalette = {
   wall: string;
   noise: string;
@@ -32,6 +44,154 @@ const PALETTES: Record<FacadeCategory, FacadePalette[]> = {
     { wall: "#c9c7bc", noise: "#a3a196", joint: "#7d7e76", accent: "#d2d0c5", style: "tile" },
   ],
 };
+
+const FACADE_TEMPLATES: Record<FacadeCategory, FacadeTemplate[]> = {
+  residential: [
+    {
+      name: "residential-plaster-casement",
+      baySpacing: 3.2,
+      windowWidthRatio: 0.52,
+      windowHeightRatio: 0.5,
+      maxWindowHeight: 1.5,
+      minMullionWidth: 1.04,
+      stringCourses: true,
+      stairCore: true,
+      sunshades: false,
+    },
+    {
+      name: "residential-tile-ribbon",
+      baySpacing: 3.05,
+      windowWidthRatio: 0.48,
+      windowHeightRatio: 0.48,
+      maxWindowHeight: 1.45,
+      minMullionWidth: 1.0,
+      stringCourses: true,
+      stairCore: true,
+      sunshades: false,
+    },
+    {
+      name: "residential-plaster-balanced",
+      baySpacing: 3.35,
+      windowWidthRatio: 0.56,
+      windowHeightRatio: 0.53,
+      maxWindowHeight: 1.6,
+      minMullionWidth: 1.08,
+      stringCourses: true,
+      stairCore: true,
+      sunshades: false,
+    },
+  ],
+  commercial: [
+    {
+      name: "commercial-curtain-grid",
+      baySpacing: 2.8,
+      windowWidthRatio: 0.84,
+      windowHeightRatio: 0.72,
+      maxWindowHeight: 2.35,
+      minMullionWidth: 0.9,
+      stringCourses: true,
+      stairCore: false,
+      sunshades: false,
+    },
+    {
+      name: "commercial-curtain-ribbon",
+      baySpacing: 3.0,
+      windowWidthRatio: 0.8,
+      windowHeightRatio: 0.68,
+      maxWindowHeight: 2.2,
+      minMullionWidth: 0.95,
+      stringCourses: true,
+      stairCore: false,
+      sunshades: false,
+    },
+    {
+      name: "commercial-stone-office",
+      baySpacing: 3.2,
+      windowWidthRatio: 0.62,
+      windowHeightRatio: 0.58,
+      maxWindowHeight: 1.9,
+      minMullionWidth: 1.05,
+      stringCourses: true,
+      stairCore: false,
+      sunshades: false,
+    },
+  ],
+  public: [
+    {
+      name: "public-stone-horizontal",
+      baySpacing: 3.6,
+      windowWidthRatio: 0.58,
+      windowHeightRatio: 0.56,
+      maxWindowHeight: 1.8,
+      minMullionWidth: 1.1,
+      stringCourses: true,
+      stairCore: false,
+      sunshades: true,
+    },
+    {
+      name: "public-stone-combination",
+      baySpacing: 3.8,
+      windowWidthRatio: 0.62,
+      windowHeightRatio: 0.58,
+      maxWindowHeight: 1.9,
+      minMullionWidth: 1.1,
+      stringCourses: true,
+      stairCore: false,
+      sunshades: true,
+    },
+    {
+      name: "public-plaster-horizontal",
+      baySpacing: 3.4,
+      windowWidthRatio: 0.55,
+      windowHeightRatio: 0.55,
+      maxWindowHeight: 1.8,
+      minMullionWidth: 1.05,
+      stringCourses: true,
+      stairCore: false,
+      sunshades: true,
+    },
+  ],
+  generic: [
+    {
+      name: "generic-neutral-a",
+      baySpacing: 3.4,
+      windowWidthRatio: 0.46,
+      windowHeightRatio: 0.44,
+      maxWindowHeight: 1.35,
+      minMullionWidth: 1.1,
+      stringCourses: false,
+      stairCore: false,
+      sunshades: false,
+    },
+    {
+      name: "generic-neutral-b",
+      baySpacing: 3.6,
+      windowWidthRatio: 0.42,
+      windowHeightRatio: 0.42,
+      maxWindowHeight: 1.3,
+      minMullionWidth: 1.1,
+      stringCourses: false,
+      stairCore: false,
+      sunshades: false,
+    },
+    {
+      name: "generic-neutral-c",
+      baySpacing: 3.25,
+      windowWidthRatio: 0.48,
+      windowHeightRatio: 0.45,
+      maxWindowHeight: 1.38,
+      minMullionWidth: 1.1,
+      stringCourses: false,
+      stairCore: false,
+      sunshades: false,
+    },
+  ],
+};
+
+export function getFacadeTemplate(category: FacadeCategory, variant: number): FacadeTemplate {
+  const templates = FACADE_TEMPLATES[category];
+  return templates[variant % templates.length];
+}
 
 const textureCache = new Map<string, HTMLCanvasElement>();
 const auxiliaryCache = new Map<string, { roughness: HTMLCanvasElement; normal: HTMLCanvasElement; ao: HTMLCanvasElement }>();

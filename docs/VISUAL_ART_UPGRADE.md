@@ -1,4 +1,4 @@
-# Wensan3D visual art upgrade specification (Facade Engine V1)
+# Wensan3D visual art upgrade specification (Facade Engine V1.1)
 
 Core rule: **visual realism and data truth are managed separately**. Switching render
 profile or adding decorative geometry must never mutate GeoJSON, height evidence, building
@@ -33,6 +33,20 @@ quality:
 Building templates are selected from OSM `building=*`: residential, commercial, public and
 generic. `building=yes` stays generic and is not guessed to be a school or shop.
 
+`FacadeTemplates.ts` now provides three stable rendering variants per category. Variants are
+selected from the feature ID, so re-rendering does not reshuffle a building's appearance:
+
+| Category | Template variants | Evidence used for the current sample |
+|---|---|---|
+| residential | plaster casement, tile ribbon, balanced plaster | 24 `CMAB apartments`, 2 `CMAB residential`, 1 recorded-floor `residential` |
+| generic | neutral A/B/C with smaller, sparser windows and no stair-core claim | 19 `CMAB building=yes` |
+| commercial | two curtain-wall grids and one stone office | defined; 0 reliable commercial buildings in current sample |
+| public | two stone and one plaster horizontal/shaded schemes | defined; 0 reliable public buildings in current sample |
+
+Templates control bay spacing, window width/height ratios, mullion threshold, string courses,
+stair-core eligibility and public sunshades. Commercial/public templates are implementation
+coverage for future data and are not claimed visually validated on the current 302.5 m AOI.
+
 ## Procedural detail layer
 
 `groups.visual_detail` contains only street-profile decoration:
@@ -41,34 +55,59 @@ generic. `building=yes` stays generic and is not guessed to be a school or shop.
   shared by category/variant with a 3.15 m floor module, slab shadow, expansion joints,
   mineral variation and weathering. ExtrudeGeometry receives a duplicated `uv1` attribute
   for AO sampling;
-- reflective dielectric glazing: 2,445 recessed `PlaneGeometry` panes using non-metal
+- reflective dielectric glazing: 2,455 `PlaneGeometry` panes using non-metal
   `MeshPhysicalMaterial` (IOR 1.5, clearcoat, PMREM environment reflection);
-- window reveals: 2,445 instanced `WindowAssembly` shells with a 0.10 m depth from the outer
+- window reveals: 2,455 instanced `WindowAssembly` shells with a 0.10 m depth from the outer
   lip to the inner opening; glass is at +0.027 m, the reveal spans +0.023..+0.123 m, and the
-  frame plane is at +0.126 m. This is an applied reveal liner on the solid extruded wall, not
+  frame centre is at +0.126 m. This remains an applied reveal liner on the solid extruded wall, not
   a boolean cut through wall topology: the glass sits 2.7 cm proud of the wall plane but
   9.9 cm behind the outer reveal lip, producing oblique shadow/parallax without remeshing
-  every footprint. True topological wall openings remain a P2 candidate;
-- window frames: 2,445 alpha-cut planar frames with dark bevel border at the outer reveal plane;
-- sills/mullions: 29 each, intentionally reserved for recorded-floor/full evidence rather
-  than all generic CMAB buildings;
-- balconies: 5 slabs plus 5 semi-transparent railing panels, only on recorded-floor front/rear
-  facades where recorded floors exist;
-- parapets: one global `InstancedMesh`; current scene uses 337;
+  every footprint. True topological wall openings remain deferred;
+- window frames: 2,455 instanced physical frames built from four solid aluminium bars, replacing
+  the previous alpha-cut plane. Bars expose side faces to the sun and environment;
+- sills/lintels/mullions: 2,455/2,455/2,455 physical instances. Sills and lintels are every-window
+  trim; mullions split wider window modules;
+- balconies: 3 slabs, 3 semi-transparent rails, 6 side panels and 3 taller balcony-door windows,
+  aligned to the same recorded-floor facade bays. No balconies are invented for CMAB-only heights;
+- parapets: one global `InstancedMesh` with 337 body segments plus 337 lighter stone coping caps;
 - ground-floor base panels: 317 dark plinth panels; 39 residential/generic entrances with
-  39 entrance canopies; storefront glazing 0 because current known buildings are not tagged
-  commercial/public;
-- residential AC units: 73 deterministic illustrative boxes, more likely on side/rear than
-  street front, only on generic/known residential buildings and marked visual-only;
-- horizontal string courses: 624 physical floor-edge ledges;
-- stair/elevator core projections: 19 vertical front-facade panels breaking repeated window
-  rhythm on eligible residential buildings;
+  39 entrance canopies and 39 threshold steps; storefront glazing 0 because current known
+  buildings are not tagged commercial/public;
+- residential AC units: 73 deterministic illustrative assemblies with housing, front grille
+  slats and two brackets, more likely on side/rear than street front, only on residential
+  buildings and marked visual-only;
+- horizontal string courses: 272 physical floor-edge ledges on the residential templates;
+- stair/elevator core projections: 19 vertical front-facade panels aligned to the chosen
+  entrance bay on eligible residential buildings, breaking repeated window rhythm;
+- public sunshades: 0 in current sample because no reliable public building type exists;
 - rooftop equipment: one `InstancedMesh`; enabled only for `full` evidence, current scene 0;
 - unknown outlines: dashed amber edges, current scene 59.
 
 No per-window Mesh is created and decorations are excluded from building raycasting. Hiding
 unknown preview volumes hides both their massing and dashed boundary; the toggle is a
 display filter only.
+
+## Static building batching and proximity LOD
+
+`FacadeBatching.ts` splits each extruded building into roof-cap and wall-side geometry and
+merges them by `(profile, material)` key. The original 107 per-building meshes stay in
+`groups.buildings` as exact raycast proxies on layer 1: the camera never draws them and they
+are uploaded as render geometry only as merged batches. The current scene produces 22 batch
+meshes covering both `data` and `street` profiles. Hiding unknown-height previews also hides
+the two unknown-only street batch meshes, so the data filter remains visually truthful.
+
+`updateFacadeLod()` implements a conservative global proximity LOD around the orbit target:
+
+- camera-to-target distance `<= 90 m` is `near`: reveals, physical frames, sills, lintels,
+  mullions, AC assemblies, string courses and balcony side panels are visible;
+- otherwise `overview`: coarse facade cues remain (glass panes, balcony slabs/rails, parapets
+  and copings, base panels, entrances, stair cores, sunshades), while small near-only parts
+  are hidden.
+
+This is a global near/overview switch, not a per-building screen-size LOD. It is sufficient
+for the current 302.5 m sample and brings the main performance target under budget, but a
+longer route will require spatial chunks so one close building does not force every chunk
+into near detail. The docs do not claim per-building LOD is complete.
 
 ## Facade orientation and entrance logic
 
@@ -112,10 +151,13 @@ Browser smoke test writes seven acceptance views under `reports/visual_qa/`:
 7. `07_unknown_simplified.png` — unknown-height neutral massing and amber dashed boundary.
 
 It also verifies data/street images differ, geometry/source counts remain identical after
-switching profiles, the unknown-preview toggle hides exactly 59 unknown meshes and restores
-them, `visual_detail` metadata declares decorative-only origin, and every generated entrance
-belongs to the analyzed primary street facade. Render diagnostics expose the window reveal,
-string-course, stair-core and facade-orientation counts for auditing.
+switching profiles, the unknown-preview toggle hides exactly 59 proxy meshes plus the
+unknown-only street batches and restores them, `visual_detail` metadata declares
+decorative-only origin, and every generated entrance belongs to the analyzed primary street
+facade. Additional assertions cover solid-bar frames, equal glass/reveal/frame counts,
+every-window sills/lintels, aligned balcony doors/side panels, parapet copings, entrance
+steps, six active templates, `buildingRenderMode=batched`, `drawCalls < 250`, and the
+overview/near LOD transition.
 
 Performance sampling now waits for uploads/compilation to settle and records five successive
 600 ms renderer windows. FPS is reported as all five samples plus their median; a single
@@ -124,10 +166,14 @@ startup sample is not treated as performance evidence.
 Latest local isolated headless-Chrome sample after warm-up:
 
 - five-sample median: 60 FPS (individual samples are printed in browser-smoke JSON);
-- 515 draw calls;
-- 77,849 triangles;
-- 188 geometries;
-- 29 textures.
+- `data` profile overview: 18 draw calls, 8,459 triangles, 12 geometries, 4 textures;
+- `street` profile overview: 113 draw calls, 39,589 triangles, 99 geometries, 28 textures;
+- `street` profile window close-up (`near`, 5.8 m to target): 51 draw calls, 289,290 triangles,
+  107 geometries, 28 textures.
+
+The `drawCalls < 250` target is met for both measured 302.5 m views, down from 515 before
+building batching. Triangle count rises only in the near LOD because physical frames,
+sills, lintels, mullions, balcony sides and AC assemblies are intentionally enabled there.
 
 The CI #7 software-rendered run previously observed 2 FPS while earlier local measurements
 were around21–22 FPS. Those numbers describe different headless/software conditions and are
@@ -140,9 +186,11 @@ FPS samples in the viewer and CI logs.
 
 ## Still deferred (and not claimed complete)
 
-- P4 performance target `drawCalls < 250` is **not yet met** (current sample 515). Shared
-  facade-template static batching, separate low-complexity picking proxies and distance LOD
-  remain the next performance work; new atmosphere effects are intentionally not added first.
+- True boolean wall openings (V1.1 still uses applied reveal liners on solid extrusions).
+- Per-building screen-size LOD, spatial chunking for the full route, and low-poly picking
+  proxies (current picking proxies are exact hidden copies on layer 1).
+- Commercial/public template visual acceptance once reliable building types exist; current
+  visible validation covers residential and generic templates only.
 - P2 asphalt/sidewalk/curb textures and lane markings are separate ground-surface work.
 - P3 post-processing module, official Three.js Sky experiment and artistic night mode remain
   separate from facade geometry.

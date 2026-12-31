@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 /**
  * Unit window reveal liner: 0.10 m depth from the outer lip to the inner opening.
@@ -34,36 +35,39 @@ export function createWindowRevealGeometry(): THREE.BufferGeometry {
 
 export function createWindowRevealMaterial(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
-    color: "#545a58",
+    color: "#454c4a",
     roughness: 0.93,
     metalness: 0.0,
     side: THREE.DoubleSide,
   });
 }
 
+/**
+ * Unit-space physical window frame: four solid aluminium bars instead of an alpha-cut plane.
+ * Bar thickness scales with each window module and exposes real side faces to lighting.
+ */
+export function createWindowFrameGeometry(): THREE.BufferGeometry {
+  const border = 0.072;
+  const depth = 0.055;
+  const z = 0.018;
+  const pieces = [
+    new THREE.BoxGeometry(1, border, depth).translate(0, 0.5 - border * 0.5, z),
+    new THREE.BoxGeometry(1, border, depth).translate(0, -0.5 + border * 0.5, z),
+    new THREE.BoxGeometry(border, 1 - border * 2, depth).translate(-0.5 + border * 0.5, 0, z),
+    new THREE.BoxGeometry(border, 1 - border * 2, depth).translate(0.5 - border * 0.5, 0, z),
+  ];
+  const geometry = mergeGeometries(pieces, false);
+  pieces.forEach((piece) => piece.dispose());
+  if (!geometry) throw new Error("Failed to build procedural window frame geometry");
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 export function createWindowFrameMaterial(): THREE.MeshStandardMaterial {
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
-  const context = canvas.getContext("2d")!;
-  context.clearRect(0, 0, 64, 64);
-  context.fillStyle = "#364146";
-  context.fillRect(0, 0, 64, 64);
-  context.clearRect(8, 8, 48, 48);
-  context.strokeStyle = "rgba(222,230,231,.34)";
-  context.lineWidth = 1.5;
-  context.strokeRect(1, 1, 62, 62);
-  context.strokeStyle = "rgba(15,20,22,.42)";
-  context.strokeRect(8, 8, 48, 48);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshStandardMaterial({
-    map,
-    roughness: 0.48,
-    metalness: 0.3,
-    transparent: true,
-    alphaTest: 0.25,
-    side: THREE.DoubleSide,
+    color: "#485358",
+    roughness: 0.44,
+    metalness: 0.34,
   });
 }
 
