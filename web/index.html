@@ -62,6 +62,7 @@
       .detail-window { background: #638497; }
       .detail-balcony { background: #c4beb2; border:1px solid #8d8a82; }
       .detail-unknown { border-top: 2px dashed #c98b2e; height: 2px; }
+      .detail-landscape { background: #6f8f67; }
       #review-panel { position: absolute; z-index: 6; top: 14px; right: 14px; width: 370px; max-height: calc(100% - 28px); overflow: auto; padding: 14px 15px; border: 1px solid #b6c2bd; border-radius: 6px; background: rgba(250, 249, 242, .97); box-shadow: 0 5px 20px rgba(24, 43, 36, .22); font-size: 12px; color: #263a33; }
       #review-panel[hidden] { display: none; }
       #review-details { white-space: pre-wrap; line-height: 1.55; padding: 9px 10px; margin: 8px 0; background: #fffdf7; border: 1px solid #d4dbd6; border-radius: 4px; }
@@ -148,7 +149,8 @@
           <label class="layer"><input type="checkbox" data-layer="roads" checked /> Roads 道路</label>
           <label class="layer"><input type="checkbox" data-layer="green_areas" checked /> Green areas 绿化</label>
           <label class="layer"><input type="checkbox" data-layer="trees" checked /> Trees 树木点</label>
-          <label class="layer"><input type="checkbox" data-layer="route_centerline" checked /> Route 路线候选</label>
+          <label class="layer"><input type="checkbox" data-layer="route_centerline" checked /> Route 路线（数据=色带 / 街景=细线）</label>
+          <label class="layer"><input type="checkbox" data-layer="illustrative_landscape" checked /> 示意行道树 / 路缘绿化（程序化，非实测）</label>
           <label class="layer"><input type="checkbox" data-layer="aoi" /> AOI 草稿</label>
         </section>
         <section>
@@ -161,12 +163,13 @@
             <span><i style="background:#a7a7a2"></i>未知（25 m 预览）</span>
           </div>
           <div class="hint" id="quality-hint"></div>
-          <label class="layer"><input id="show-unknown-preview" type="checkbox" checked /> 显示未知高度预览体块（25 m 占位）</label>
+          <label class="layer"><input id="show-unknown-preview" type="checkbox" checked /> 未知高度预览体块（数据默认开；街景默认隐藏，可勾选检查）</label>
           <div class="render-note" id="render-profile-note">数据模式：按高度证据着色，不显示程序化窗格、阳台或屋顶设备。</div>
           <div class="detail-legend" aria-label="街景模式程序化细节图例">
             <span><i class="detail-swatch detail-window"></i>装饰窗格</span>
             <span><i class="detail-swatch detail-balcony"></i>阳台（有记录楼层时）</span>
             <span><i class="detail-swatch detail-unknown"></i>未知高度虚线边界</span>
+            <span><i class="detail-swatch detail-landscape"></i>示意行道树 / 绿化（非实测）</span>
           </div>
           <div class="hint" id="render-metrics">性能指标：等待渲染…</div>
         </section>

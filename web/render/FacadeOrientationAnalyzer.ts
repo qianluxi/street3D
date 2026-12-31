@@ -12,6 +12,7 @@ export type FacadeSegment = {
   role: FacadeRole;
   distanceToRoad: number;
   roadAlignment: number;
+  roadOnOutwardSide: boolean;
   score: number;
 };
 
@@ -21,35 +22,58 @@ function pointSegmentProjection(
   point: LocalPoint,
   start: LocalPoint,
   end: LocalPoint,
-): { distance: number; tangent: LocalPoint } {
+): { distance: number; tangent: LocalPoint; point: LocalPoint } {
   const dx = end[0] - start[0];
   const dy = end[1] - start[1];
   const lengthSquared = dx * dx + dy * dy;
-  if (lengthSquared < 1e-9) return { distance: Number.POSITIVE_INFINITY, tangent: [1, 0] };
+  if (lengthSquared < 1e-9) return { distance: Number.POSITIVE_INFINITY, tangent: [1, 0], point: start };
   const length = Math.sqrt(lengthSquared);
   const t = Math.max(0, Math.min(1, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / lengthSquared));
   const px = start[0] + dx * t;
   const py = start[1] + dy * t;
-  return { distance: Math.hypot(point[0] - px, point[1] - py), tangent: [dx / length, dy / length] };
+  return { distance: Math.hypot(point[0] - px, point[1] - py), tangent: [dx / length, dy / length], point: [px, py] };
 }
 
 function nearestRoadMetrics(
   midpoint: LocalPoint,
   tangent: LocalPoint,
+  outward: LocalPoint,
   roads: LocalPoint[][],
-): { distance: number; alignment: number; score: number } {
-  let best: { distance: number; alignment: number; score: number } | null = null;
+): { distance: number; alignment: number; onOutwardSide: boolean; score: number } {
+  let best: { distance: number; alignment: number; onOutwardSide: boolean; score: number } | null = null;
   for (const road of roads) {
     for (let index = 0; index < road.length - 1; index++) {
       const projection = pointSegmentProjection(midpoint, road[index], road[index + 1]);
       const alignment = Math.abs(tangent[0] * projection.tangent[0] + tangent[1] * projection.tangent[1]);
-      // Strongly prefer parallel frontage near a road; exact frontage distance is illustrative
-      // of OSM centerline proximity, not a surveyed property boundary.
-      const score = alignment * 22 - projection.distance * 0.12;
-      if (!best || score > best.score) best = { distance: projection.distance, alignment, score };
+      const outwardOffset =
+        (projection.point[0] - midpoint[0]) * outward[0]
+        + (projection.point[1] - midpoint[1]) * outward[1];
+      const onOutwardSide = outwardOffset > 0.05;
+      // Score = parallel alignment + proximity + side-of-facade term. A parallel road behind
+      // the wall must not beat a real outward-facing street frontage. This is still a
+      // procedural heuristic, not a surveyed entrance/boundary claim.
+      const score = alignment * 20 + (onOutwardSide ? 14 : -14) - projection.distance * 0.12;
+      if (!best || score > best.score) {
+        best = { distance: projection.distance, alignment, onOutwardSide, score };
+      }
     }
   }
-  return best ?? { distance: Number.POSITIVE_INFINITY, alignment: 0, score: Number.NEGATIVE_INFINITY };
+  return best ?? {
+    distance: Number.POSITIVE_INFINITY,
+    alignment: 0,
+    onOutwardSide: false,
+    score: Number.NEGATIVE_INFINITY,
+  };
+}
+
+/**
+ * World-space handedness needed by makeBasis(tangentWorld, up, outwardWorld).
+ * Positive means tangentWorld × up points along the outward normal.
+ */
+export function facadeWorldHandedness(segment: Pick<FacadeSegment, "tangent" | "outward">): number {
+  const [tx, ty] = segment.tangent;
+  const [nx, ny] = segment.outward;
+  return ty * nx - tx * ny;
 }
 
 function signedArea(ring: LocalPoint[]): number {
@@ -116,9 +140,21 @@ export function analyzeFacadeOrientations(
   if (ring.length < 3) return [];
   const ccw = signedArea(ring) >= 0;
   const rawEdges = mergeCollinearEdges(ring, ccw);
-  const segments: FacadeSegment[] = rawEdges.map((edge, index) => {
+  const normalizedEdges = rawEdges.map((edge) => {
+    if (facadeWorldHandedness(edge) >= 0) return edge;
+    // Clockwise rings traverse an edge opposite to the right-handed render tangent. Reverse
+    // the segment direction but keep the physically correct outward normal.
+    return {
+      start: edge.end,
+      end: edge.start,
+      length: edge.length,
+      tangent: [-edge.tangent[0], -edge.tangent[1]] as LocalPoint,
+      outward: edge.outward,
+    };
+  });
+  const segments: FacadeSegment[] = normalizedEdges.map((edge, index) => {
     const midpoint: LocalPoint = [(edge.start[0] + edge.end[0]) / 2, (edge.start[1] + edge.end[1]) / 2];
-    const roadMetrics = nearestRoadMetrics(midpoint, edge.tangent, roads);
+    const roadMetrics = nearestRoadMetrics(midpoint, edge.tangent, edge.outward, roads);
     return {
       index,
       start: edge.start,
@@ -130,6 +166,7 @@ export function analyzeFacadeOrientations(
       role: "side",
       distanceToRoad: roadMetrics.distance,
       roadAlignment: roadMetrics.alignment,
+      roadOnOutwardSide: roadMetrics.onOutwardSide,
       score: roadMetrics.score,
     };
   });

@@ -146,6 +146,13 @@ await page.waitForTimeout(450);
 const dataModeBirdPath = path.join(visualQaDir, "01_data_mode_bird.png");
 await page.screenshot({ path: dataModeBirdPath });
 const dataModeState = await page.evaluate(() => window.__wensan3d.getRenderState());
+const dataRouteVisibility = await page.evaluate(() => {
+  const group = window.__wensan3d.groups.route_centerline;
+  return {
+    data: Boolean(group.getObjectByName("route_ribbon_data")?.visible),
+    street: Boolean(group.getObjectByName("route_thin_line_street")?.visible),
+  };
+});
 await page.locator('[data-render-profile="street"]').click();
 await page.waitForTimeout(750);
 let streetModeState = await page.evaluate(() => window.__wensan3d.getRenderState());
@@ -158,6 +165,13 @@ for (let sample = 0; sample < 5; sample++) {
 }
 const sortedFpsSamples = [...fpsSamples].sort((a, b) => a - b);
 const medianFps = sortedFpsSamples[Math.floor(sortedFpsSamples.length / 2)];
+const streetRouteVisibility = await page.evaluate(() => {
+  const group = window.__wensan3d.groups.route_centerline;
+  return {
+    data: Boolean(group.getObjectByName("route_ribbon_data")?.visible),
+    street: Boolean(group.getObjectByName("route_thin_line_street")?.visible),
+  };
+});
 const renderProfileNote = (await page.locator("#render-profile-note").textContent()) ?? "";
 const renderMetricsText = (await page.locator("#render-metrics").textContent()) ?? "";
 const streetModeBirdPath = path.join(visualQaDir, "02_street_mode_bird.png");
@@ -175,10 +189,16 @@ await page.waitForTimeout(400);
 const nearWindowState = await page.evaluate(() => window.__wensan3d.getRenderState());
 const windowCloseupPath = path.join(visualQaDir, "06_window_closeup.png");
 await page.screenshot({ path: windowCloseupPath });
+const facadeGeometryAudit = await page.evaluate(() => window.__wensan3d.facadeGeometryAudit());
+await page.locator("#show-unknown-preview").check();
+await page.waitForTimeout(140);
+const unknownInspectionState = await page.evaluate(() => window.__wensan3d.getRenderState());
 const unknownFocused = await page.evaluate(() => window.__wensan3d.focusRepresentative("unknown"));
 await page.waitForTimeout(350);
 const unknownSimplifiedPath = path.join(visualQaDir, "07_unknown_simplified.png");
 await page.screenshot({ path: unknownSimplifiedPath });
+await page.locator("#show-unknown-preview").uncheck();
+await page.waitForTimeout(100);
 await page.locator('button[data-view="street"]').click();
 await page.waitForTimeout(350);
 const streetModeStreetPath = path.join(visualQaDir, "04_street_mode_street.png");
@@ -194,16 +214,13 @@ await page.waitForTimeout(300);
 const midLodState = await page.evaluate(() => window.__wensan3d.getRenderState());
 await page.locator('button[data-view="bird"]').click();
 await page.waitForTimeout(400);
-const visibleBatchesBeforeUnknownOff = await page.evaluate(
+const streetUnknownDefaultState = await page.evaluate(() => window.__wensan3d.getRenderState());
+const streetUnknownDefaultHiddenMeshes = await page.evaluate(
+  () => window.__wensan3d.groups.buildings.children.filter((mesh) => !mesh.visible).length,
+);
+const visibleBatchesBeforeUnknownInspection = await page.evaluate(
   () => window.__wensan3d.groups.building_batches.children.filter((mesh) => mesh.visible).length,
 );
-await page.locator("#show-unknown-preview").uncheck();
-await page.waitForTimeout(120);
-const hiddenUnknownMeshes = await page.evaluate(() => window.__wensan3d.groups.buildings.children.filter((mesh) => !mesh.visible).length);
-const visibleBatchesUnknownOff = await page.evaluate(
-  () => window.__wensan3d.groups.building_batches.children.filter((mesh) => mesh.visible).length,
-);
-const unknownOffState = await page.evaluate(() => window.__wensan3d.getRenderState());
 await page.locator("#show-unknown-preview").check();
 await page.waitForTimeout(120);
 const hiddenUnknownMeshesRestored = await page.evaluate(() => window.__wensan3d.groups.buildings.children.filter((mesh) => !mesh.visible).length);
@@ -211,16 +228,30 @@ const visibleBatchesUnknownOn = await page.evaluate(
   () => window.__wensan3d.groups.building_batches.children.filter((mesh) => mesh.visible).length,
 );
 const unknownOnState = await page.evaluate(() => window.__wensan3d.getRenderState());
+await page.locator("#show-unknown-preview").uncheck();
+await page.waitForTimeout(120);
+const hiddenUnknownMeshes = await page.evaluate(() => window.__wensan3d.groups.buildings.children.filter((mesh) => !mesh.visible).length);
+const visibleBatchesUnknownOff = await page.evaluate(
+  () => window.__wensan3d.groups.building_batches.children.filter((mesh) => mesh.visible).length,
+);
+const unknownOffState = await page.evaluate(() => window.__wensan3d.getRenderState());
 await page.locator('[data-render-profile="data"]').click();
 await page.waitForTimeout(120);
 const dataModeRestoredState = await page.evaluate(() => window.__wensan3d.getRenderState());
+const hiddenUnknownInData = await page.evaluate(
+  () => window.__wensan3d.groups.buildings.children.filter((mesh) => !mesh.visible).length,
+);
 await page.locator('[data-render-profile="street"]').click();
 await page.waitForTimeout(120);
 const streetModeRestoredState = await page.evaluate(() => window.__wensan3d.getRenderState());
+const hiddenUnknownStreetRestored = await page.evaluate(
+  () => window.__wensan3d.groups.buildings.children.filter((mesh) => !mesh.visible).length,
+);
 const sourceCountsAfterProfiles = await page.evaluate(() => window.__wensan3d.buildingSourceCounts);
 const dataModeImage = await readFile(dataModeBirdPath);
 const streetModeImage = await readFile(streetModeBirdPath);
 const visualDetailMeta = await page.evaluate(() => window.__wensan3d.groups.visual_detail.userData);
+const illustrativeMeta = await page.evaluate(() => window.__wensan3d.groups.illustrative_landscape.userData);
 const visualProfileOk =
   dataModeState.profile === "data" &&
   dataModeState.visualDetailVisible === false &&
@@ -253,12 +284,33 @@ const visualProfileOk =
   dataModeState.trueWallOpeningParts >= 40 &&
   dataModeState.pickProxyMode === "footprint_extrusion_layer1" &&
   dataModeState.facadePlacementViolations === 0 &&
+  dataModeState.facadeHandednessViolations === 0 &&
+  dataModeState.wallTriangleWindingViolations === 0 &&
+  dataModeState.wallTriangleDegenerate === 0 &&
+  dataModeState.facadeWallTriangles > 0 &&
+  dataModeState.frontRoadOutsideCount > 0 &&
+  facadeGeometryAudit.ok === true &&
+  facadeGeometryAudit.handednessViolations === 0 &&
+  facadeGeometryAudit.windingViolations === 0 &&
+  facadeGeometryAudit.frontOutwardMatch === true &&
+  facadeGeometryAudit.equivalentTangentMatch === true &&
+  facadeGeometryAudit.minBasisDeterminant > 0.999 &&
+  facadeGeometryAudit.ccwFrontRoadOutside === true &&
+  facadeGeometryAudit.cwFrontRoadOutside === true &&
   dataModeState.buildingRenderMode === "batched" &&
   dataModeState.buildingBatchMeshes >= 8 &&
   dataModeState.buildingBatchMeshes <= 30 &&
   dataModeState.primaryStreetFacades > 0 &&
   dataModeState.entranceStreetFacing === dataModeState.entranceInstances &&
   dataModeState.environmentReflections === true &&
+  dataModeState.environmentType === "outdoor_procedural_sky" &&
+  dataModeState.routeStyle === "data_ribbon" &&
+  dataRouteVisibility.data === true &&
+  dataRouteVisibility.street === false &&
+  dataModeState.illustrativeLandscapeVisible === false &&
+  dataModeState.illustrativeTreeInstances > 0 &&
+  dataModeState.illustrativeVergeSegments > 0 &&
+  dataModeState.unknownPreviewVisible === true &&
   dataModeState.unknownOutlineInstances === 59 &&
   dataModeState.detailCounts.minimal === 59 &&
   dataModeState.detailCounts.low_detail === 6 &&
@@ -266,6 +318,12 @@ const visualProfileOk =
   dataModeState.detailCounts.generic === 39 &&
   streetModeState.profile === "street" &&
   streetModeState.visualDetailVisible === true &&
+  streetModeState.unknownPreviewVisible === false &&
+  streetModeState.routeStyle === "street_thin_line" &&
+  streetRouteVisibility.data === false &&
+  streetRouteVisibility.street === true &&
+  streetModeState.illustrativeLandscapeVisible === true &&
+  unknownInspectionState.unknownPreviewVisible === true &&
   streetModeState.shadows === true &&
   streetModeState.drawCalls > 0 &&
   streetModeState.drawCalls < 250 &&
@@ -297,21 +355,33 @@ const visualProfileOk =
   renderProfileNote.includes("程序化视觉表现") &&
   renderMetricsText.startsWith("性能指标：") &&
   !renderMetricsText.includes("等待") &&
+  streetUnknownDefaultHiddenMeshes === 59 &&
+  streetUnknownDefaultState.unknownPreviewVisible === false &&
   hiddenUnknownMeshes === 59 &&
-  visibleBatchesUnknownOff < visibleBatchesBeforeUnknownOff &&
-  visibleBatchesUnknownOn === visibleBatchesBeforeUnknownOff &&
+  visibleBatchesUnknownOff === visibleBatchesBeforeUnknownInspection &&
+  visibleBatchesUnknownOn === visibleBatchesBeforeUnknownInspection + 2 &&
   unknownOffState.unknownPreviewVisible === false &&
   hiddenUnknownMeshesRestored === 0 &&
   unknownOnState.unknownPreviewVisible === true &&
   dataModeRestoredState.profile === "data" &&
   dataModeRestoredState.visualDetailVisible === false &&
+  dataModeRestoredState.unknownPreviewVisible === true &&
+  dataModeRestoredState.illustrativeLandscapeVisible === false &&
+  hiddenUnknownInData === 0 &&
   streetModeRestoredState.profile === "street" &&
   streetModeRestoredState.visualDetailVisible === true &&
+  streetModeRestoredState.unknownPreviewVisible === false &&
+  streetModeRestoredState.illustrativeLandscapeVisible === true &&
+  hiddenUnknownStreetRestored === 59 &&
   unknownFocused === true &&
   JSON.stringify(sourceCountsAfterProfiles) === JSON.stringify(sourceCounts) &&
   visualDetailMeta.visualOnly === true &&
   visualDetailMeta.visualOrigin === "procedural_street_profile" &&
   visualDetailMeta.modifiesAuthoritativeData === false &&
+  illustrativeMeta.visualOnly === true &&
+  illustrativeMeta.visualOrigin === "procedural_illustrative_landscape" &&
+  illustrativeMeta.modifiesAuthoritativeData === false &&
+  illustrativeMeta.notSurveyed === true &&
   !dataModeImage.equals(streetModeImage);
 
 await page.locator('input[data-layer="roads"]').click();
@@ -398,6 +468,9 @@ const ok =
   renderInfo.buildingBatchMeshes <= 30 &&
   renderInfo.skyShader === true &&
   renderInfo.clusteredTreeCanopy === true &&
+  renderInfo.environmentType === "outdoor_procedural_sky" &&
+  renderInfo.illustrativeTreeInstances > 0 &&
+  renderInfo.unknownPreviewPolicy === "data_default_on_street_default_off" &&
   treeInstanceCount === report.counts.trees &&
   report.height.cmab_ml_estimated > 0 &&
   sourceCounts.CMAB === report.height.cmab_ml_estimated &&
@@ -458,11 +531,28 @@ console.log(JSON.stringify({
     trueWallOpeningParts: streetModeState.trueWallOpeningParts,
     pickProxyMode: streetModeState.pickProxyMode,
     facadePlacementViolations: streetModeState.facadePlacementViolations,
+    facadeHandednessViolations: streetModeState.facadeHandednessViolations,
+    wallTriangleWindingViolations: streetModeState.wallTriangleWindingViolations,
+    wallTriangleDegenerate: streetModeState.wallTriangleDegenerate,
+    facadeWallTriangles: streetModeState.facadeWallTriangles,
+    frontRoadOutsideCount: streetModeState.frontRoadOutsideCount,
+    frontRoadNotOutsideCount: streetModeState.frontRoadNotOutsideCount,
+    facadeGeometryAudit,
     buildingRenderMode: streetModeState.buildingRenderMode,
     buildingBatchMeshes: streetModeState.buildingBatchMeshes,
     facadeTemplateKinds: streetModeState.facadeTemplateKinds,
     facadeTemplateCounts: streetModeState.facadeTemplateCounts,
     environmentReflections: streetModeState.environmentReflections,
+    environmentType: streetModeState.environmentType,
+    routeStyle: streetModeState.routeStyle,
+    streetRouteWidthM: streetModeState.streetRouteWidthM,
+    dataRouteVisibility,
+    streetRouteVisibility,
+    illustrativeLandscapeVisible: streetModeState.illustrativeLandscapeVisible,
+    illustrativeTreeInstances: streetModeState.illustrativeTreeInstances,
+    illustrativeVergeSegments: streetModeState.illustrativeVergeSegments,
+    illustrativeMeta,
+    unknownPreviewPolicy: streetModeState.unknownPreviewPolicy,
     unknownOutlineInstances: streetModeState.unknownOutlineInstances,
     detailCounts: streetModeState.detailCounts,
     fps: streetModeState.fps,
@@ -498,12 +588,17 @@ console.log(JSON.stringify({
       drawCalls: midLodState.drawCalls,
       triangles: midLodState.triangles,
     },
-    visibleBatchesBeforeUnknownOff,
+    streetUnknownDefaultHiddenMeshes,
+    streetUnknownDefaultVisible: streetUnknownDefaultState.unknownPreviewVisible,
+    unknownInspectionVisible: unknownInspectionState.unknownPreviewVisible,
+    visibleBatchesBeforeUnknownInspection,
     visibleBatchesUnknownOff,
     visibleBatchesUnknownOn,
     unknownPreviewVisible: streetModeState.unknownPreviewVisible,
     hiddenUnknownMeshes,
     hiddenUnknownMeshesRestored,
+    hiddenUnknownInData,
+    hiddenUnknownStreetRestored,
     profileNote: renderProfileNote,
     metrics: renderMetricsText,
     screenshotsDiffer: !dataModeImage.equals(streetModeImage),

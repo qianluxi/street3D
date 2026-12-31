@@ -1,13 +1,19 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { hasBaiduKey, mountBaiduMap } from "./map/BaiduMapAdapter";
 import { createFacadeWallMaterial, getFacadeTemplate } from "./render/FacadeTemplates";
-import { analyzeFacadeOrientations, type FacadeSegment } from "./render/FacadeOrientationAnalyzer";
+import {
+  analyzeFacadeOrientations,
+  facadeWorldHandedness,
+  type FacadeSegment,
+} from "./render/FacadeOrientationAnalyzer";
 import { BuildingBatchBuilder, type BuildingRenderBatch } from "./render/FacadeBatching";
 import { createFacadeWallGeometry, type FacadeOpening } from "./render/FacadeWallBuilder";
+import { auditFacadeWallWinding, auditSyntheticFacadeOrientation } from "./render/FacadeGeometryAudit";
 import { createAcUnitGeometry, createAcUnitMaterial } from "./render/BuildingDetails";
+import { createOutdoorEnvironmentTexture } from "./render/OutdoorEnvironment";
+import { createIllustrativeStreetLandscape } from "./render/IllustrativeLandscape";
 import {
   createWindowFrameGeometry,
   createWindowFrameMaterial,
@@ -107,11 +113,8 @@ sky.frustumCulled = false;
 sky.renderOrder = -100;
 scene.add(sky);
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
-const environmentSource = new RoomEnvironment();
-const environmentRenderTarget = pmremGenerator.fromScene(environmentSource, 0.035);
-scene.environment = environmentRenderTarget.texture;
-scene.environmentIntensity = 0.62;
-environmentSource.dispose();
+scene.environment = createOutdoorEnvironmentTexture(pmremGenerator);
+scene.environmentIntensity = 0.72;
 pmremGenerator.dispose();
 
 const ground = new THREE.Mesh(
@@ -131,6 +134,7 @@ for (const name of [
   "trees",
   "tree_rows",
   "route_centerline",
+  "illustrative_landscape",
   "aoi",
   "review_candidates",
   "visual_detail",
@@ -231,6 +235,12 @@ const renderDiagnostics = {
   trueWallOpenings: 0,
   trueWallOpeningFacades: 0,
   trueWallOpeningParts: 0,
+  facadeHandednessViolations: 0,
+  wallTriangleWindingViolations: 0,
+  wallTriangleDegenerate: 0,
+  facadeWallTriangles: 0,
+  frontRoadOutsideCount: 0,
+  frontRoadNotOutsideCount: 0,
   buildingRenderMode: "per_building",
   buildingBatchMeshes: 0,
   facadeTemplateKinds: 0,
@@ -246,6 +256,13 @@ const renderDiagnostics = {
   fineChunkSizeM: FINE_DETAIL_CHUNK_SIZE_M,
   pickProxyMode: "footprint_extrusion_layer1",
   facadePlacementViolations: 0,
+  environmentType: "outdoor_procedural_sky",
+  routeStyle: "data_ribbon",
+  streetRouteWidthM: 0.28,
+  illustrativeLandscapeVisible: false,
+  illustrativeTreeInstances: 0,
+  illustrativeVergeSegments: 0,
+  unknownPreviewPolicy: "data_default_on_street_default_off",
   environmentReflections: true,
   fps: 0,
   drawCalls: 0,
@@ -256,7 +273,11 @@ const renderDiagnostics = {
   detailCounts: {} as Record<DetailLevel, number>,
 };
 let renderProfile: RenderProfile = "data";
-let showUnknownPreview = true;
+let dataUnknownPreview = true;
+let streetUnknownPreview = false;
+let routeDataMesh: THREE.Mesh | undefined;
+let routeStreetMesh: THREE.Mesh | undefined;
+let illustrativeLandscapeVisible = true;
 const hitMeshes: THREE.Mesh[] = [];
 const unknownOutlineMaterial = new THREE.LineDashedMaterial({
   color: "#c98b2e",
@@ -432,7 +453,12 @@ function lineParts(geometry: LocalGeometry): number[][][] {
   return [];
 }
 
-function addRibbons(features: SceneFeature[], group: THREE.Group, defaultWidth: number, fixedColor?: string): void {
+function addRibbons(
+  features: SceneFeature[],
+  group: THREE.Group,
+  defaultWidth: number,
+  fixedColor?: string,
+): THREE.Mesh | undefined {
   const geometries: THREE.BufferGeometry[] = [];
   for (const feature of features) {
     const props = feature.properties;
@@ -474,8 +500,10 @@ function addRibbons(features: SceneFeature[], group: THREE.Group, defaultWidth: 
       const mesh = new THREE.Mesh(merged, material);
       mesh.receiveShadow = true;
       group.add(mesh);
+      return mesh;
     }
   }
+  return undefined;
 }
 
 function addGreen(features: SceneFeature[]): void {
@@ -625,6 +653,32 @@ function addProceduralVisualDetails(): void {
     dummy.updateMatrix();
     target.push(dummy.matrix.clone());
   };
+  const addTrueFacadeWall = (
+    part: BuildingPart,
+    facade: FacadeSegment,
+    edgeLength: number,
+    openings: FacadeOpening[],
+  ): void => {
+    const wallGeometry = createFacadeWallGeometry(
+      facade.start,
+      facade.tangent,
+      facade.outward,
+      edgeLength,
+      part.height,
+      openings,
+    );
+    const audit = auditFacadeWallWinding(wallGeometry);
+    renderDiagnostics.facadeWallTriangles += audit.triangles;
+    renderDiagnostics.wallTriangleWindingViolations += audit.misoriented;
+    renderDiagnostics.wallTriangleDegenerate += audit.degenerate;
+    buildingBatchBuilder.addGeometry(
+      "street",
+      "wall",
+      part.streetMaterials[1],
+      wallGeometry,
+      false,
+    );
+  };
 
   for (const record of buildingRecords.values()) {
     for (const part of record.parts) {
@@ -635,6 +689,11 @@ function addProceduralVisualDetails(): void {
       if (primaryFacade) part.primaryFacade = primaryFacade;
       if (part.detailLevel === "minimal" || part.detailLevel === "low_detail") continue;
       if (primaryFacade) renderDiagnostics.primaryStreetFacades += 1;
+      if (primaryFacade?.roadOnOutwardSide) renderDiagnostics.frontRoadOutsideCount += 1;
+      else if (primaryFacade) renderDiagnostics.frontRoadNotOutsideCount += 1;
+      for (const facade of facades) {
+        if (facadeWorldHandedness(facade) <= 0.999) renderDiagnostics.facadeHandednessViolations += 1;
+      }
       const props = part.props;
       const template = getFacadeTemplate(part.category, visualHash(part.featureId) % 3);
       renderDiagnostics.facadeTemplateCounts[template.name] = (renderDiagnostics.facadeTemplateCounts[template.name] ?? 0) + 1;
@@ -661,13 +720,7 @@ function addProceduralVisualDetails(): void {
         const edgeLength = facade.length;
         if (edgeLength < 1.8) {
           if (trueOpenings) {
-            buildingBatchBuilder.addGeometry(
-              "street",
-              "wall",
-              part.streetMaterials[1],
-              createFacadeWallGeometry(start, facade.tangent, facade.outward, edgeLength, part.height, []),
-              false,
-            );
+            addTrueFacadeWall(part, facade, edgeLength, []);
           }
           continue;
         }
@@ -868,20 +921,7 @@ function addProceduralVisualDetails(): void {
           }
         }
         if (trueOpenings) {
-          buildingBatchBuilder.addGeometry(
-            "street",
-            "wall",
-            part.streetMaterials[1],
-            createFacadeWallGeometry(
-              start,
-              facade.tangent,
-              facade.outward,
-              edgeLength,
-              part.height,
-              facadeOpenings,
-            ),
-            false,
-          );
+          addTrueFacadeWall(part, facade, edgeLength, facadeOpenings);
           if (facadeOpenings.length) {
             renderDiagnostics.trueWallOpeningFacades += 1;
             renderDiagnostics.trueWallOpenings += facadeOpenings.length;
@@ -1323,9 +1363,26 @@ function addProceduralVisualDetails(): void {
 }
 
 function updateBuildingBatchVisibility(): void {
+  const unknownVisible = currentUnknownPreviewVisible();
   for (const batch of buildingBatches) {
-    batch.mesh.visible = batch.profile === renderProfile && (!batch.unknownOnly || showUnknownPreview);
+    batch.mesh.visible = batch.profile === renderProfile && (!batch.unknownOnly || unknownVisible);
   }
+}
+
+function currentUnknownPreviewVisible(): boolean {
+  return renderProfile === "data" ? dataUnknownPreview : streetUnknownPreview;
+}
+
+function updateRouteVisuals(): void {
+  if (routeDataMesh) routeDataMesh.visible = renderProfile === "data";
+  if (routeStreetMesh) routeStreetMesh.visible = renderProfile === "street";
+  renderDiagnostics.routeStyle = renderProfile === "data" ? "data_ribbon" : "street_thin_line";
+}
+
+function updateIllustrativeLandscapeVisibility(): void {
+  const visible = renderProfile === "street" && illustrativeLandscapeVisible;
+  if (groups.illustrative_landscape) groups.illustrative_landscape.visible = visible;
+  renderDiagnostics.illustrativeLandscapeVisible = visible;
 }
 
 function updateFacadeLod(): void {
@@ -1362,21 +1419,26 @@ function updateFacadeLod(): void {
 
 function setRenderProfile(profile: RenderProfile): void {
   renderProfile = profile;
+  const unknownVisible = currentUnknownPreviewVisible();
   for (const record of buildingRecords.values()) {
     const isUnknown = record.props.height_source === "unknown";
     for (const part of record.parts) {
       part.mesh.material = profile === "street" ? part.streetMaterials : part.dataMaterials;
       part.mesh.userData.renderProfileMaterial = profile;
-      part.mesh.visible = isUnknown ? showUnknownPreview : true;
+      part.mesh.visible = isUnknown ? unknownVisible : true;
     }
-    if (record.outline) record.outline.visible = profile === "street" && showUnknownPreview;
+    if (record.outline) record.outline.visible = profile === "street" && unknownVisible;
   }
   updateBuildingBatchVisibility();
   groups.visual_detail.visible = profile === "street";
   groups.visual_detail.userData.profile = profile;
+  updateRouteVisuals();
+  updateIllustrativeLandscapeVisibility();
   renderDiagnostics.profile = profile;
   renderDiagnostics.visualDetailVisible = profile === "street";
-  renderDiagnostics.unknownPreviewVisible = showUnknownPreview;
+  renderDiagnostics.unknownPreviewVisible = unknownVisible;
+  const unknownInput = document.getElementById("show-unknown-preview") as HTMLInputElement | null;
+  if (unknownInput) unknownInput.checked = unknownVisible;
   document.body.dataset.renderProfile = profile;
   document.querySelectorAll<HTMLButtonElement>("[data-render-profile]").forEach((button) => {
     const active = button.dataset.renderProfile === profile;
@@ -1386,14 +1448,20 @@ function setRenderProfile(profile: RenderProfile): void {
   const note = document.getElementById("render-profile-note");
   if (note) {
     note.textContent = profile === "street"
-      ? "街景模式：程序化视觉表现。窗格、阳台、女儿墙和屋顶设备均为美术细节，不属于测绘数据；未知高度保持简化和虚线边界。"
+      ? "街景模式：程序化视觉表现。窗格、阳台、女儿墙、屋顶设备及示意行道树/绿化均为美术细节，不属于测绘数据；未知高度体块默认隐藏，可在下方主动勾选检查。"
       : "数据模式：按高度证据着色，不显示程序化窗格、阳台或屋顶设备。";
   }
   updateFacadeLod();
 }
 
 function setUnknownPreviewVisibility(visible: boolean): void {
-  showUnknownPreview = visible;
+  if (renderProfile === "data") dataUnknownPreview = visible;
+  else streetUnknownPreview = visible;
+  applyUnknownPreviewVisibility();
+}
+
+function applyUnknownPreviewVisibility(): void {
+  const visible = currentUnknownPreviewVisible();
   for (const record of buildingRecords.values()) {
     if (record.props.height_source !== "unknown") continue;
     for (const part of record.parts) part.mesh.visible = visible;
@@ -1401,6 +1469,8 @@ function setUnknownPreviewVisibility(visible: boolean): void {
   }
   updateBuildingBatchVisibility();
   renderDiagnostics.unknownPreviewVisible = visible;
+  const unknownInput = document.getElementById("show-unknown-preview") as HTMLInputElement | null;
+  if (unknownInput) unknownInput.checked = visible;
 }
 
 function addAoi(features: SceneFeature[]): void {
@@ -1672,7 +1742,16 @@ document.querySelectorAll<HTMLButtonElement>("[data-view]").forEach((button) => 
   button.addEventListener("click", () => setView(button.dataset.view || "bird"));
 });
 document.querySelectorAll<HTMLInputElement>("input[data-layer]").forEach((input) => {
-  input.addEventListener("change", () => (groups[input.dataset.layer!].visible = input.checked));
+  input.addEventListener("change", () => {
+    const name = input.dataset.layer!;
+    if (name === "illustrative_landscape") {
+      illustrativeLandscapeVisible = input.checked;
+      updateIllustrativeLandscapeVisibility();
+      return;
+    }
+    groups[name].visible = input.checked;
+    if (name === "route_centerline") updateRouteVisuals();
+  });
 });
 document.querySelectorAll<HTMLButtonElement>("[data-render-profile]").forEach((button) => {
   button.addEventListener("click", () => setRenderProfile(button.dataset.renderProfile === "street" ? "street" : "data"));
@@ -1902,7 +1981,17 @@ async function boot(): Promise<void> {
   addRibbons(sceneData.layers.roads, groups.roads, 10);
   addGreen(sceneData.layers.green_areas);
   addTrees(sceneData.layers.trees, sceneData.layers.tree_rows);
-  addRibbons(sceneData.layers.route_centerline, groups.route_centerline, 5, "#d65d3a");
+  routeDataMesh = addRibbons(sceneData.layers.route_centerline, groups.route_centerline, 3.8, "#bd6a4d");
+  routeStreetMesh = addRibbons(sceneData.layers.route_centerline, groups.route_centerline, 0.28, "#806f66");
+  if (routeDataMesh) routeDataMesh.name = "route_ribbon_data";
+  if (routeStreetMesh) routeStreetMesh.name = "route_thin_line_street";
+  const routeLines = (sceneData.layers.route_centerline ?? []).flatMap((feature) => lineParts(feature.geometry));
+  scene.remove(groups.illustrative_landscape);
+  const illustrativeLandscape = createIllustrativeStreetLandscape(routeLines, 3.5);
+  groups.illustrative_landscape = illustrativeLandscape.group;
+  scene.add(groups.illustrative_landscape);
+  renderDiagnostics.illustrativeTreeInstances = illustrativeLandscape.stats.treeInstances;
+  renderDiagnostics.illustrativeVergeSegments = illustrativeLandscape.stats.vergeSegments;
   addAoi(sceneData.layers.aoi);
   configureSunForSceneBounds();
   sky.position.copy(camera.position);
@@ -1954,6 +2043,9 @@ async function boot(): Promise<void> {
       camera.updateProjectionMatrix();
       controls.update();
       return focused;
+    },
+    facadeGeometryAudit() {
+      return auditSyntheticFacadeOrientation();
     },
     reviewCandidateCount: reviewCandidates.length,
     reviewState() {

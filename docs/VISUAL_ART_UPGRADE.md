@@ -1,4 +1,4 @@
-# Wensan3D visual art upgrade specification (Facade Engine V1.2)
+# Wensan3D visual art upgrade specification (Facade Engine V1.3)
 
 Core rule: **visual realism and data truth are managed separately**. Switching render
 profile or adding decorative geometry must never mutate GeoJSON, height evidence, building
@@ -127,17 +127,47 @@ exact per-building screen-projected-area LOD; the latter remains future work.
 
 1. removes zero-length ring edges and merges approximately collinear edges within an 8° run;
 2. computes facade start/end, midpoint, length, tangent and outward normal from polygon winding;
-3. compares each facade midpoint/tangent against nearby OSM road and route centerlines;
-4. ranks parallel, close frontage as the primary street facade (`front`);
-5. marks the most opposite remaining facade as `rear`, all others as `side`;
-6. places entrances and canopies only on the primary street facade;
-7. uses fewer windows on side/rear faces, more illustrative AC units toward side/rear, and
+3. normalizes every render tangent so `(tangent_world × up) · outward_world > 0`; for clockwise
+   rings this reverses `start/end/tangent` while preserving the physically correct outward normal,
+   making `makeBasis(tangent, up, outward)` right-handed for both windings;
+4. compares each facade midpoint/tangent/outward normal against OSM road and route centerlines;
+5. scores with `alignment × 20 + sideTerm(±14) − distance × 0.12`, where `sideTerm` is positive
+   only when the projected road point lies on the facade's outward side;
+6. ranks the best score as the primary street facade (`front`), marks the most opposite remaining
+   facade as `rear`, and all others as `side`;
+7. places entrances and canopies only on the primary street facade;
+8. uses fewer windows on side/rear faces, more illustrative AC units toward side/rear, and
    limits balconies to recorded-floor front/rear facades.
 
-Current known building parts produce 42 analyzed primary street facades. All 39 generated
-entrances are on a primary street facade (`entranceStreetFacing === entranceInstances`);
-the frontage score is a procedural placement heuristic and is not a surveyed entrance claim.
-If OSM entrance points become available later they should take precedence over this fallback.
+Current detailed parts produce 42 analyzed primary street facades, all 42 scoring against a road
+on the outward side (`frontRoadOutsideCount=42`, `frontRoadNotOutsideCount=0`). Geometry-level
+audits report 0 handedness violations, 0 misoriented wall triangles and 0 degenerate triangles;
+22,396 audited wall-cutout triangles. `FacadeGeometryAudit.ts` also builds identical 12×8 m
+rectangles wound CCW and CW, checks both wall meshes, canonical tangent/outward equivalence and
+basis determinant (minimum 1.0). All 39 generated entrances are on a primary street facade
+(`entranceStreetFacing === entranceInstances`), but this remains a procedural placement
+heuristic, not a surveyed entrance claim. Real OSM `entrance=*` points should take precedence
+when available.
+
+## Route presentation and unknown-height policy
+
+- `route_centerline` now owns two meshes: a 3.8 m muted data ribbon for `data` mode and a
+  0.28 m low-saturation `#806f66` fine line for `street` mode. The large solid orange ribbon is
+  never shown in street mode; the layer checkbox controls whether either representation is on.
+- Unknown-height preview has profile-specific state. `data` defaults to visible (massing plus
+  amber dashed boundary); `street` defaults to hidden so 59 placeholder volumes do not dominate
+  the street composition. Checking the inspection control in street mode shows both massing and
+  dashed boundary, and the checkbox reflects the effective state after profile switches.
+  Hiding/restoring unknown previews also hides/restores the two unknown-only street batches.
+
+## Illustrative street landscape
+
+`IllustrativeLandscape.ts` creates a separate `groups.illustrative_landscape` for the current
+street sample: 44 low-poly street-tree instances and 10 muted verge segments along the 302.5 m
+route, offset outside the estimated 7 m carriageway. It is hidden in `data` mode, has its own
+layer checkbox, and carries `visualOnly=true`, `visualOrigin=procedural_illustrative_landscape`,
+`modifiesAuthoritativeData=false`, `notSurveyed=true`. It is never added to `groups.trees` or
+`groups.green_areas`; surveyed tree count remains 0 and green-area count remains 2.
 
 ## Lighting and environment
 
@@ -146,9 +176,12 @@ If OSM entrance points become available later they should take precedence over t
 - ACES Filmic tone mapping and sRGB output.
 - PCF soft shadows, directional sun and hemisphere fill.
 - Camera-following three-stop sky shader and distance fog.
-- `RoomEnvironment` PMREM environment map for glass/entrance reflections.
-- Real OSM tree points only: instanced trunk plus three-lobe canopy, scaled from recorded
-  height/crown. Current AOI has zero real tree points, so no decorative trees are created.
+- `OutdoorEnvironment.ts` replaces the indoor `RoomEnvironment` with a PMREM-captured
+  procedural outdoor rig: daylight zenith/horizon/ground dome, sun disc, matte ground and 28
+  muted building silhouettes. Glass reflects an outdoor sky/horizon rather than studio lights;
+  no external HDRI license is introduced.
+- Real OSM tree points still use the separate surveyed tree renderer; current AOI has zero real
+  tree points. The 44 street trees above live only in the clearly marked illustrative layer.
 
 ## Visual QA evidence
 
@@ -160,18 +193,22 @@ Browser smoke test writes seven acceptance views under `reports/visual_qa/`:
 4. `04_street_mode_street.png` — near street-level view;
 5. `05_street_facade_front.png` — primary street facade front view;
 6. `06_window_closeup.png` — selected recorded-floor facade window close-up;
-7. `07_unknown_simplified.png` — unknown-height neutral massing and amber dashed boundary.
+7. `07_unknown_simplified.png` — unknown-height neutral massing and amber dashed boundary while
+   the browser test actively enables street-mode inspection.
 
 It also verifies data/street images differ, geometry/source counts remain identical after
 switching profiles, the unknown-preview toggle hides exactly 59 proxy meshes plus the
-unknown-only street batches and restores them, `visual_detail` metadata declares
-decorative-only origin, and every generated entrance belongs to the analyzed primary street
-facade. Additional assertions cover solid-bar frames, equal glass/reveal/frame counts,
+unknown-only street batches and restores them (including data-default-on / street-default-off
+profile behavior), `visual_detail` metadata declares decorative-only origin, and every generated
+entrance belongs to the analyzed primary street facade. Additional assertions cover solid-bar
+frames, equal glass/reveal/frame counts,
 `wallOpeningMode=cutout_grid`, `trueWallOpenings === windowInstances` (2,455), cutout coverage
 on 42 detailed parts, every-window sills/lintels, aligned balcony doors/side panels, parapet
 copings, entrance steps, six active templates, `buildingRenderMode=batched`,
 `pickProxyMode=footprint_extrusion_layer1`, zero `facadePlacementViolations`, `drawCalls < 250`,
-and all three `far` / `mid` / `near` LOD states.
+all three `far` / `mid` / `near` LOD states, CW/CCW synthetic orientation equivalence,
+current-scene zero winding/handedness violations, route mesh switching, outdoor environment type,
+and illustrative-landscape isolation metadata.
 
 Performance sampling now waits for uploads/compilation to settle and records five successive
 600 ms renderer windows. FPS is reported as all five samples plus their median; a single
@@ -181,11 +218,12 @@ Latest local isolated headless-Chrome sample after warm-up:
 
 - five-sample median: 60 FPS (individual samples are printed in browser-smoke JSON);
 - `data` profile overview: 18 draw calls, 8,459 triangles, 12 geometries, 4 textures;
-- `street` profile bird view (`far`, camera-to-AABB 785.1 m): 97 draw calls, 51,883 triangles,
-  0/38 fine chunks active, coarse and fine decoration hidden;
-- `street` profile mid view (camera-to-AABB 326.1 m): 93 draw calls, 113,536 triangles, coarse
-  visible and fine hidden;
-- `street` profile window close-up (`near`, 5.8 m to target): 59 draw calls, 71,716 triangles,
+- `street` profile bird view (`far`, camera-to-AABB 785.1 m): 39 draw calls, 72,715 triangles,
+  0/38 fine chunks active; coarse/fine facade decoration hidden while the 44 illustrative trees
+  and 10 verge segments remain visible; unknown previews hidden by default;
+- `street` profile mid view (camera-to-AABB 326.1 m): 75 draw calls, 134,330 triangles, coarse
+  facade visible and fine hidden;
+- `street` profile window close-up (`near`, 5.8 m to target): 59 draw calls, 83,598 triangles,
   107 geometries, 28 textures, 5/38 fine chunks active.
 
 The `drawCalls < 250` target is met for all measured 302.5 m views, down from 515 before
@@ -205,7 +243,7 @@ FPS samples in the viewer and CI logs.
 ## Still deferred (and not claimed complete)
 
 - Per-building screen-projected-area LOD and adaptive chunk splitting for the final full
-  route; V1.2 uses fixed 80 m spatial chunks and camera-to-bounds distance.
+  route; V1.3 uses fixed 80 m spatial chunks and camera-to-bounds distance.
 - Ground-floor entrance/storefront voids are still applied door/glazing assemblies on the
   plinth panel rather than topological openings; upper-floor window voids are true cutouts.
 - Commercial/public template visual acceptance once reliable building types exist; current
@@ -213,6 +251,7 @@ FPS samples in the viewer and CI logs.
 - P2 asphalt/sidewalk/curb textures and lane markings are separate ground-surface work.
 - P3 post-processing module, official Three.js Sky experiment and artistic night mode remain
   separate from facade geometry.
-- Street furniture should only be added from real/licensed point data.
+- Surveyed street furniture (benches, lights, signs) still requires real/licensed point data;
+  the illustrative landscape layer only covers explicitly labelled trees/verges.
 - Full route and real-GPU 1080p performance acceptance remain to be repeated after the final
   AOI is locked; the 302.5 m sample does not represent full-route cost.
