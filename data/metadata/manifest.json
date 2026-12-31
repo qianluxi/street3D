@@ -3,7 +3,7 @@
   "stage": "P1",
   "city": "Hangzhou",
   "street": "Wensan West Road",
-  "created_at": "2026-12-30T15:09:52+00:00",
+  "created_at": "2026-12-31T13:21:24+00:00",
   "source_versions": {
     "OpenStreetMap": "Overpass current snapshot",
     "Overture": "2026-12-16.0",
@@ -45,8 +45,8 @@
     "reports/building_height_enrichment.json": "3b4dd15899602750bc3fccaab45deebdf712e489e917b2f79fbbbdb16d66938a",
     "reports/building_height_enrichment.md": "45426c8b1b9d3740b48b6ad2a050b4c9321aa8d441dc258a76da83a6c145c13f",
     "reports/building_height_matches.csv": "334612687342b2437d6c1fce699a01833edbae951521f9d7fcad225182a4b0ed",
-    "reports/data_quality_report.html": "8e5b6d130867d78f6abc38fa9d7e8792fcb204d3786ad72c227b00465d2cd647",
-    "reports/data_quality_report.json": "ce88b498404811f6a76b9d168f01c37918bcc514dcf00265e417cb4e98b205b0",
+    "reports/data_quality_report.html": "aa4fa69f15ba18f2c9c4175b0298162aba0de99128ac2eafc5b87318cb725052",
+    "reports/data_quality_report.json": "406fe088ef6f11e5846feb8e3c96adbd54b8389fe7e06ba2556549f5639bc253",
     "reports/issues.json": "462f93681cf2a7a75ba434da39bab9c89cc4c35cb7c2d5be0c3034ea2a31aec3",
     "reports/osm2threejs_experiment/osm2threejs_buildings.glb": "dfb364b338818cea9c6fb96bd14e5804de19704c1a7ab407961c4f282539cb19",
     "reports/osm2threejs_experiment/osm2threejs_buildings_3d.geojson": "89674230b614952cec550abb4603e1e821e23cb8073270f859d4b74d8a0bfb74",
@@ -54,11 +54,11 @@
     "reports/osm2threejs_experiment/osm2threejs_preview.html": "0bdd600121d347cca8c60b37b1f8b92a19b066b1d81cedc1199d16861dcaee48",
     "reports/osm2threejs_experiment/osm2threejs_report.json": "fd597ea696609472412f5c0785f1e9e124c01713b0fcbc9277e5cd6d631e5318",
     "reports/route_review.json": "d4ea3c86430a7e0e65c04441a93b5424911af373eb59c4d56d314afc6937db00",
-    "reports/viewer_screenshot.png": "2ca383b35352db97d56e96bf7b5d560ed9c09496f94ecbf802da9e5ef06ceaa1",
-    "reports/visual_qa/01_data_mode_bird.png": "587be3fdf4d0c75389c94176ef92dd02d8d38de81e8b30072bbc0431d33231d5",
-    "reports/visual_qa/02_street_mode_bird.png": "c9c7ac87c965447a35b1f1a153bd4e27dff9b04c41e12800d2c0b82931765713",
-    "reports/visual_qa/03_street_mode_detail.png": "62bbbb04b080fbdd269833c8d98b8f88dfef0b2db35e3e489365edb5a30b5f50",
-    "reports/visual_qa/04_street_mode_street.png": "be8b8ff529fd4a832975d366d317863901dea65c5a8044de48c4bed1e6cb1001"
+    "reports/viewer_screenshot.png": "69ff62358c756320f85ae50ff6a63d147f317990525624fa7ae4809f2f63b78f",
+    "reports/visual_qa/01_data_mode_bird.png": "9151d873267cf8b115ecddc972d2bd445d13b28f6278b1418d2ebfc3194d8f2b",
+    "reports/visual_qa/02_street_mode_bird.png": "c64b10c02bc28d812f7bec2e07a2668e76078bc776d18111290ed488833758a7",
+    "reports/visual_qa/03_street_mode_detail.png": "4a6cd180b1cabdfa7c453a5befc97043630faab0a203ca843ea03c755b6cad22",
+    "reports/visual_qa/04_street_mode_street.png": "ce8e079cbca52e6db68e920a3e5717bb5c2e7ccf625c634cdd0728afff619fd8"
   },
   "sha256": {
     "config/area.yaml": "971aa22abbc12ef1713b3e47e8eb291eeff94c0d11fefb0dd4067e704ea00c89",
@@ -80,8 +80,8 @@
     "reports/building_height_enrichment.json": "3b4dd15899602750bc3fccaab45deebdf712e489e917b2f79fbbbdb16d66938a",
     "reports/building_height_enrichment.md": "45426c8b1b9d3740b48b6ad2a050b4c9321aa8d441dc258a76da83a6c145c13f",
     "reports/building_height_matches.csv": "334612687342b2437d6c1fce699a01833edbae951521f9d7fcad225182a4b0ed",
-    "reports/data_quality_report.html": "8e5b6d130867d78f6abc38fa9d7e8792fcb204d3786ad72c227b00465d2cd647",
-    "reports/data_quality_report.json": "ce88b498404811f6a76b9d168f01c37918bcc514dcf00265e417cb4e98b205b0",
+    "reports/data_quality_report.html": "aa4fa69f15ba18f2c9c4175b0298162aba0de99128ac2eafc5b87318cb725052",
+    "reports/data_quality_report.json": "406fe088ef6f11e5846feb8e3c96adbd54b8389fe7e06ba2556549f5639bc253",
     "reports/issues.json": "462f93681cf2a7a75ba434da39bab9c89cc4c35cb7c2d5be0c3034ea2a31aec3",
     "reports/osm2threejs_experiment/osm2threejs_buildings.glb": "dfb364b338818cea9c6fb96bd14e5804de19704c1a7ab407961c4f282539cb19",
     "reports/osm2threejs_experiment/osm2threejs_buildings_3d.geojson": "89674230b614952cec550abb4603e1e821e23cb8073270f859d4b74d8a0bfb74",
@@ -89,10 +89,10 @@
     "reports/osm2threejs_experiment/osm2threejs_preview.html": "0bdd600121d347cca8c60b37b1f8b92a19b066b1d81cedc1199d16861dcaee48",
     "reports/osm2threejs_experiment/osm2threejs_report.json": "fd597ea696609472412f5c0785f1e9e124c01713b0fcbc9277e5cd6d631e5318",
     "reports/route_review.json": "d4ea3c86430a7e0e65c04441a93b5424911af373eb59c4d56d314afc6937db00",
-    "reports/viewer_screenshot.png": "2ca383b35352db97d56e96bf7b5d560ed9c09496f94ecbf802da9e5ef06ceaa1",
-    "reports/visual_qa/01_data_mode_bird.png": "587be3fdf4d0c75389c94176ef92dd02d8d38de81e8b30072bbc0431d33231d5",
-    "reports/visual_qa/02_street_mode_bird.png": "c9c7ac87c965447a35b1f1a153bd4e27dff9b04c41e12800d2c0b82931765713",
-    "reports/visual_qa/03_street_mode_detail.png": "62bbbb04b080fbdd269833c8d98b8f88dfef0b2db35e3e489365edb5a30b5f50",
-    "reports/visual_qa/04_street_mode_street.png": "be8b8ff529fd4a832975d366d317863901dea65c5a8044de48c4bed1e6cb1001"
+    "reports/viewer_screenshot.png": "69ff62358c756320f85ae50ff6a63d147f317990525624fa7ae4809f2f63b78f",
+    "reports/visual_qa/01_data_mode_bird.png": "9151d873267cf8b115ecddc972d2bd445d13b28f6278b1418d2ebfc3194d8f2b",
+    "reports/visual_qa/02_street_mode_bird.png": "c64b10c02bc28d812f7bec2e07a2668e76078bc776d18111290ed488833758a7",
+    "reports/visual_qa/03_street_mode_detail.png": "4a6cd180b1cabdfa7c453a5befc97043630faab0a203ca843ea03c755b6cad22",
+    "reports/visual_qa/04_street_mode_street.png": "ce8e079cbca52e6db68e920a3e5717bb5c2e7ccf625c634cdd0728afff619fd8"
   }
 }

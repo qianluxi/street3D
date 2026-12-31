@@ -186,8 +186,17 @@ const visualProfileOk =
   dataModeState.visualDetailVisible === false &&
   dataModeState.windowInstances > 0 &&
   dataModeState.windowInstances <= 5500 &&
+  dataModeState.windowFrameInstances === dataModeState.windowInstances &&
+  dataModeState.windowSillInstances > 0 &&
+  dataModeState.windowMullionInstances > 0 &&
   dataModeState.balconyInstances > 0 &&
+  dataModeState.balconyRailInstances === dataModeState.balconyInstances &&
   dataModeState.parapetInstances > 0 &&
+  dataModeState.basePanelInstances > 0 &&
+  dataModeState.entranceInstances > 0 &&
+  dataModeState.entranceCanopyInstances > 0 &&
+  dataModeState.acUnitInstances > 0 &&
+  dataModeState.environmentReflections === true &&
   dataModeState.unknownOutlineInstances === 59 &&
   dataModeState.detailCounts.minimal === 59 &&
   dataModeState.detailCounts.low_detail === 6 &&
@@ -325,9 +334,19 @@ console.log(JSON.stringify({
     streetProfile: streetModeState.profile,
     visualDetailVisible: streetModeState.visualDetailVisible,
     windowInstances: streetModeState.windowInstances,
+    windowFrameInstances: streetModeState.windowFrameInstances,
+    windowSillInstances: streetModeState.windowSillInstances,
+    windowMullionInstances: streetModeState.windowMullionInstances,
     balconyInstances: streetModeState.balconyInstances,
+    balconyRailInstances: streetModeState.balconyRailInstances,
     parapetInstances: streetModeState.parapetInstances,
     rooftopEquipmentInstances: streetModeState.rooftopEquipmentInstances,
+    basePanelInstances: streetModeState.basePanelInstances,
+    entranceInstances: streetModeState.entranceInstances,
+    entranceCanopyInstances: streetModeState.entranceCanopyInstances,
+    storefrontInstances: streetModeState.storefrontInstances,
+    acUnitInstances: streetModeState.acUnitInstances,
+    environmentReflections: streetModeState.environmentReflections,
     unknownOutlineInstances: streetModeState.unknownOutlineInstances,
     detailCounts: streetModeState.detailCounts,
     fps: streetModeState.fps,

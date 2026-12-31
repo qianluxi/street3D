@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { hasBaiduKey, mountBaiduMap } from "./map/BaiduMapAdapter";
+import { createFacadeWallMaterial } from "./render/FacadeTemplates";
 
 type LocalGeometry = { type: "Point" | "LineString" | "MultiLineString" | "Polygon" | "MultiPolygon"; coordinates: any };
 type SceneFeature = { id: string; properties: Record<string, any>; geometry: LocalGeometry };
@@ -91,6 +93,13 @@ const sky = new THREE.Mesh(
 sky.frustumCulled = false;
 sky.renderOrder = -100;
 scene.add(sky);
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+const environmentSource = new RoomEnvironment();
+const environmentRenderTarget = pmremGenerator.fromScene(environmentSource, 0.035);
+scene.environment = environmentRenderTarget.texture;
+scene.environmentIntensity = 0.62;
+environmentSource.dispose();
+pmremGenerator.dispose();
 
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2),
@@ -155,10 +164,20 @@ const renderDiagnostics = {
   clusteredTreeCanopy: true,
   visualDetailVisible: false,
   windowInstances: 0,
+  windowFrameInstances: 0,
+  windowSillInstances: 0,
+  windowMullionInstances: 0,
   balconyInstances: 0,
+  balconyRailInstances: 0,
   parapetInstances: 0,
   rooftopEquipmentInstances: 0,
+  basePanelInstances: 0,
+  entranceInstances: 0,
+  entranceCanopyInstances: 0,
+  storefrontInstances: 0,
+  acUnitInstances: 0,
   unknownOutlineInstances: 0,
+  environmentReflections: true,
   fps: 0,
   drawCalls: 0,
   triangles: 0,
@@ -241,6 +260,21 @@ function streetMaterialsFor(category: BuildingCategory, detailLevel: DetailLevel
   return palette[visualHash(featureId) % palette.length];
 }
 
+function visualFloorMetrics(props: Record<string, any>, height: number, detailLevel: DetailLevel) {
+  const recorded = Number(props.floors_above_ground);
+  const hasRecordedFloors = Number.isFinite(recorded) && recorded > 0;
+  const floors = detailLevel === "minimal" || detailLevel === "low_detail"
+    ? 1
+    : hasRecordedFloors
+      ? Math.max(1, Math.round(recorded))
+      : Math.max(1, Math.min(12, Math.round(height / 3.15)));
+  return {
+    floors,
+    floorHeight: Math.max(2.6, height / floors),
+    hasRecordedFloors,
+  };
+}
+
 function addBuildings(features: SceneFeature[]): void {
   for (const feature of features) {
     const props = feature.properties;
@@ -249,7 +283,18 @@ function addBuildings(features: SceneFeature[]): void {
     const materialSet = buildingMaterials[(props.height_source as keyof typeof buildingMaterials) || "unknown"] ?? buildingMaterials.unknown;
     const category = buildingCategory(props);
     const detailLevel = buildingDetailLevel(props);
-    const streetPair = streetMaterialsFor(category, detailLevel, featureId);
+    let streetPair = streetMaterialsFor(category, detailLevel, featureId);
+    if (detailLevel !== "minimal" && detailLevel !== "low_detail") {
+      const floorMetrics = visualFloorMetrics(props, height, detailLevel);
+      const variant = visualHash(featureId) % 3;
+      const facadeWall = createFacadeWallMaterial(
+        category,
+        variant,
+        floorMetrics.floorHeight,
+        renderer.capabilities.getMaxAnisotropy(),
+      );
+      streetPair = { roof: streetPair.roof, wall: facadeWall };
+    }
     const record: BuildingRecord = { featureId, props, parts: [] };
     for (const rings of polygonParts(feature.geometry)) {
       const shape = shapeFromRings(rings);
@@ -427,14 +472,24 @@ function addProceduralVisualDetails(): void {
     modifiesAuthoritativeData: false,
   };
   const windowMatrices: THREE.Matrix4[] = [];
+  const frameMatrices: THREE.Matrix4[] = [];
+  const sillMatrices: THREE.Matrix4[] = [];
+  const mullionMatrices: THREE.Matrix4[] = [];
   const balconyMatrices: THREE.Matrix4[] = [];
+  const balconyRailMatrices: THREE.Matrix4[] = [];
   const parapetMatrices: THREE.Matrix4[] = [];
   const equipmentMatrices: THREE.Matrix4[] = [];
+  const basePanelMatrices: THREE.Matrix4[] = [];
+  const entranceMatrices: THREE.Matrix4[] = [];
+  const canopyMatrices: THREE.Matrix4[] = [];
+  const storefrontMatrices: THREE.Matrix4[] = [];
+  const acUnitMatrices: THREE.Matrix4[] = [];
   const dummy = new THREE.Object3D();
   const yAxis = new THREE.Vector3(0, 1, 0);
   const basis = new THREE.Matrix4();
   const maxWindows = 5500;
   const maxBalconies = 1200;
+  const maxAcUnits = 700;
 
   const pushMatrix = (
     target: THREE.Matrix4[],
@@ -460,12 +515,18 @@ function addProceduralVisualDetails(): void {
       const outer = part.rings[0];
       if (!outer || outer.length < 4) continue;
       const props = part.props;
-      const recordedFloors = Number(props.floors_above_ground);
-      const hasRecordedFloors = Number.isFinite(recordedFloors) && recordedFloors > 0;
-      const floors = hasRecordedFloors
-        ? Math.max(1, Math.round(recordedFloors))
-        : Math.max(1, Math.min(12, Math.round(part.height / 3.15)));
-      const floorHeight = part.height / floors;
+      const { floors, floorHeight, hasRecordedFloors } = visualFloorMetrics(props, part.height, part.detailLevel);
+      const hasBase = part.height >= 5.5;
+      const baseHeight = hasBase ? Math.min(3.6, Math.max(2.7, part.height * 0.34)) : 0;
+      const entranceCandidates = outer
+        .map((point, index) => ({
+          index,
+          length: Math.hypot(outer[(index + 1) % outer.length][0] - point[0], outer[(index + 1) % outer.length][1] - point[1]),
+        }))
+        .filter((edge) => edge.length >= 4.2);
+      const entranceEdgeIndex = entranceCandidates.length
+        ? entranceCandidates[visualHash(part.featureId) % entranceCandidates.length].index
+        : -1;
       const baySpacing = part.category === "commercial" ? 2.8 : part.category === "public" ? 3.6 : part.category === "residential" ? 3.2 : 3.4;
       const signedArea = outer.reduce((sum, point, index) => {
         const next = outer[(index + 1) % outer.length];
@@ -494,13 +555,131 @@ function addProceduralVisualDetails(): void {
           part.category === "public" ? 1.75 : 1.5,
           Math.max(0.75, floorHeight * (part.category === "commercial" ? 0.66 : 0.5)),
         );
-        for (let floor = 0; floor < floors && windowMatrices.length < maxWindows; floor++) {
+        const startFloor = hasBase ? 1 : 0;
+        const glassWidth = windowWidth * 0.78;
+        const glassHeight = windowHeight * 0.78;
+        for (let floor = startFloor; floor < floors && windowMatrices.length < maxWindows; floor++) {
           const centerY = floorHeight * (floor + 0.5);
           for (let bay = 0; bay < bays && windowMatrices.length < maxWindows; bay++) {
             const along = (bay + 0.5) * spacing;
-            const east = start[0] + tx * along + nx * 0.065;
-            const north = start[1] + ty * along + ny * 0.065;
-            pushMatrix(windowMatrices, east, north, centerY, windowWidth, windowHeight, 0.09, facadeQuaternion);
+            pushMatrix(
+              windowMatrices,
+              start[0] + tx * along + nx * 0.058,
+              start[1] + ty * along + ny * 0.058,
+              centerY,
+              glassWidth,
+              glassHeight,
+              0.045,
+              facadeQuaternion,
+            );
+            pushMatrix(
+              frameMatrices,
+              start[0] + tx * along + nx * 0.082,
+              start[1] + ty * along + ny * 0.082,
+              centerY,
+              windowWidth,
+              windowHeight,
+              1,
+              facadeQuaternion,
+            );
+            const richerWindow = part.detailLevel === "floors_known" || part.detailLevel === "full";
+            if (richerWindow) {
+              pushMatrix(
+                sillMatrices,
+                start[0] + tx * along + nx * 0.13,
+                start[1] + ty * along + ny * 0.13,
+                centerY - windowHeight * 0.5 - 0.07,
+                windowWidth + 0.22,
+                0.085,
+                0.28,
+                facadeQuaternion,
+              );
+              if (windowWidth > 1.02) {
+                pushMatrix(
+                  mullionMatrices,
+                  start[0] + tx * along + nx * 0.087,
+                  start[1] + ty * along + ny * 0.087,
+                  centerY,
+                  0.052,
+                  windowHeight * 0.74,
+                  0.07,
+                  facadeQuaternion,
+                );
+              }
+            }
+            if (
+              part.category === "residential"
+              && acUnitMatrices.length < maxAcUnits
+              && visualHash(`${part.featureId}:${edgeIndex}:${floor}:${bay}`) % 17 === 0
+            ) {
+              const acAlong = along + spacing * 0.31;
+              pushMatrix(
+                acUnitMatrices,
+                start[0] + tx * acAlong + nx * 0.24,
+                start[1] + ty * acAlong + ny * 0.24,
+                centerY - windowHeight * 0.18,
+                0.84,
+                0.52,
+                0.31,
+                facadeQuaternion,
+              );
+            }
+          }
+        }
+        if (hasBase) {
+          const midEast = start[0] + tx * (edgeLength * 0.5) + nx * 0.075;
+          const midNorth = start[1] + ty * (edgeLength * 0.5) + ny * 0.075;
+          pushMatrix(basePanelMatrices, midEast, midNorth, baseHeight / 2, edgeLength + 0.04, baseHeight, 0.16, facadeQuaternion);
+          if (edgeIndex === entranceEdgeIndex) {
+            if (part.category === "commercial" || part.category === "public") {
+              const shopBays = Math.max(1, Math.floor((edgeLength - 1.2) / 2.8));
+              const shopSpacing = (edgeLength - 1.2) / shopBays;
+              for (let bay = 0; bay < shopBays; bay++) {
+                const along = 0.6 + (bay + 0.5) * shopSpacing;
+                pushMatrix(
+                  storefrontMatrices,
+                  start[0] + tx * along + nx * 0.17,
+                  start[1] + ty * along + ny * 0.17,
+                  1.45,
+                  shopSpacing * 0.8,
+                  2.42,
+                  0.085,
+                  facadeQuaternion,
+                );
+              }
+              pushMatrix(
+                canopyMatrices,
+                start[0] + tx * (edgeLength * 0.5) + nx * 0.56,
+                start[1] + ty * (edgeLength * 0.5) + ny * 0.56,
+                2.82,
+                Math.min(3.4, edgeLength * 0.62),
+                0.16,
+                0.98,
+                facadeQuaternion,
+              );
+            } else {
+              const along = edgeLength * (0.43 + (visualHash(part.featureId) % 15) * 0.01);
+              pushMatrix(
+                entranceMatrices,
+                start[0] + tx * along + nx * 0.16,
+                start[1] + ty * along + ny * 0.16,
+                1.2,
+                1.65,
+                2.4,
+                0.17,
+                facadeQuaternion,
+              );
+              pushMatrix(
+                canopyMatrices,
+                start[0] + tx * along + nx * 0.5,
+                start[1] + ty * along + ny * 0.5,
+                2.62,
+                2.35,
+                0.15,
+                0.92,
+                facadeQuaternion,
+              );
+            }
           }
         }
         if (
@@ -518,14 +697,26 @@ function addProceduralVisualDetails(): void {
               const along = (bay + 0.5) * balconySpacing;
               const east = start[0] + tx * along + nx * 0.34;
               const north = start[1] + ty * along + ny * 0.34;
+              const balconyWidth = Math.min(1.9, balconySpacing * 0.6);
+              const slabY = floorHeight * floor + 0.12;
               pushMatrix(
                 balconyMatrices,
                 east,
                 north,
-                floorHeight * floor + 0.12,
-                Math.min(1.9, balconySpacing * 0.6),
+                slabY,
+                balconyWidth,
                 0.13,
                 0.68,
+                facadeQuaternion,
+              );
+              pushMatrix(
+                balconyRailMatrices,
+                start[0] + tx * along + nx * 0.665,
+                start[1] + ty * along + ny * 0.665,
+                slabY + 0.47,
+                balconyWidth - 0.08,
+                0.82,
+                0.055,
                 facadeQuaternion,
               );
             }
@@ -590,11 +781,74 @@ function addProceduralVisualDetails(): void {
     return matrices.length;
   };
 
+  const createWindowFrameMaterial = (): THREE.MeshStandardMaterial => {
+    // A low-cost, instanced planar frame with an alpha-cut centre. Glass sits slightly
+    // behind it for parallax, while protruding sills/balconies carry physical depth.
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const context = canvas.getContext("2d")!;
+    context.clearRect(0, 0, 64, 64);
+    context.fillStyle = "#364146";
+    context.fillRect(0, 0, 64, 64);
+    context.clearRect(8, 8, 48, 48);
+    context.strokeStyle = "rgba(222,230,231,.34)";
+    context.lineWidth = 1.5;
+    context.strokeRect(1, 1, 62, 62);
+    context.strokeStyle = "rgba(15,20,22,.42)";
+    context.strokeRect(8, 8, 48, 48);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshStandardMaterial({
+      map,
+      roughness: 0.48,
+      metalness: 0.3,
+      transparent: true,
+      alphaTest: 0.25,
+      side: THREE.DoubleSide,
+    });
+  };
+  const windowGlassMaterial = new THREE.MeshPhysicalMaterial({
+    color: "#6d8f9f",
+    roughness: 0.19,
+    metalness: 0.28,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.18,
+    envMapIntensity: 1.3,
+    emissive: "#15252d",
+    emissiveIntensity: 0.06,
+    side: THREE.DoubleSide,
+  });
+
   renderDiagnostics.windowInstances = addInstances(
     "procedural_windows",
     windowMatrices,
+    new THREE.PlaneGeometry(1, 1),
+    windowGlassMaterial,
+    false,
+    false,
+  );
+  renderDiagnostics.windowFrameInstances = addInstances(
+    "procedural_window_frames",
+    frameMatrices,
+    new THREE.PlaneGeometry(1, 1),
+    createWindowFrameMaterial(),
+    false,
+    true,
+  );
+  renderDiagnostics.windowSillInstances = addInstances(
+    "procedural_window_sills",
+    sillMatrices,
     new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({ color: "#638497", roughness: 0.36, metalness: 0.14, emissive: "#13212a", emissiveIntensity: 0.12 }),
+    new THREE.MeshStandardMaterial({ color: "#b9b4aa", roughness: 0.91, metalness: 0.0 }),
+    false,
+    true,
+  );
+  renderDiagnostics.windowMullionInstances = addInstances(
+    "procedural_window_mullions",
+    mullionMatrices,
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: "#3d484c", roughness: 0.48, metalness: 0.34 }),
     false,
     false,
   );
@@ -604,6 +858,21 @@ function addProceduralVisualDetails(): void {
     new THREE.BoxGeometry(1, 1, 1),
     new THREE.MeshStandardMaterial({ color: "#c4beb2", roughness: 0.9, metalness: 0.0 }),
     true,
+    true,
+  );
+  renderDiagnostics.balconyRailInstances = addInstances(
+    "procedural_balcony_rails",
+    balconyRailMatrices,
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({
+      color: "#8299a1",
+      roughness: 0.34,
+      metalness: 0.18,
+      transparent: true,
+      opacity: 0.72,
+      envMapIntensity: 0.9,
+    }),
+    false,
     true,
   );
   renderDiagnostics.parapetInstances = addInstances(
@@ -619,6 +888,46 @@ function addProceduralVisualDetails(): void {
     equipmentMatrices,
     new THREE.BoxGeometry(1, 1, 1),
     new THREE.MeshStandardMaterial({ color: "#767d7b", roughness: 0.86, metalness: 0.05 }),
+    true,
+    true,
+  );
+  renderDiagnostics.basePanelInstances = addInstances(
+    "procedural_ground_floor_base",
+    basePanelMatrices,
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: "#76736b", roughness: 0.9, metalness: 0.015 }),
+    true,
+    true,
+  );
+  renderDiagnostics.storefrontInstances = addInstances(
+    "procedural_storefront_glazing",
+    storefrontMatrices,
+    new THREE.BoxGeometry(1, 1, 1),
+    windowGlassMaterial,
+    false,
+    true,
+  );
+  renderDiagnostics.entranceInstances = addInstances(
+    "procedural_residential_entrances",
+    entranceMatrices,
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: "#3c4b4d", roughness: 0.42, metalness: 0.22, envMapIntensity: 0.8 }),
+    false,
+    true,
+  );
+  renderDiagnostics.entranceCanopyInstances = addInstances(
+    "procedural_entrance_canopies",
+    canopyMatrices,
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: "#687478", roughness: 0.5, metalness: 0.24 }),
+    true,
+    true,
+  );
+  renderDiagnostics.acUnitInstances = addInstances(
+    "procedural_residential_ac_units",
+    acUnitMatrices,
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: "#b6b9b3", roughness: 0.72, metalness: 0.12 }),
     true,
     true,
   );

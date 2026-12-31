@@ -37,9 +37,21 @@ generic. `building=yes` stays generic and is not guessed to be a school or shop.
 
 `groups.visual_detail` contains only street-profile decoration:
 
-- windows: one global `InstancedMesh`, budget cap 5,500; current scene uses 5,399;
-- balconies: one `InstancedMesh`; current scene uses 21, only where recorded floors exist;
-- parapets: one `InstancedMesh`; current scene uses 337;
+- wall facade atlases: procedural plaster/tile/stone/curtain-wall textures with a shared
+  3.15 m floor module, slab shadow, expansion joints, mineral variation and weathering;
+- reflective glazing: 4,029 instanced `PlaneGeometry` panes using `MeshPhysicalMaterial`,
+  clearcoat and a PMREM environment map;
+- window frames: 4,029 alpha-cut planar frames with dark bevel border, slightly in front of
+  the reflective glass; physical depth is carried by sills, balconies and ledges;
+- sills/mullions: 50 each, intentionally reserved for recorded-floor/full evidence rather
+  than all generic CMAB buildings;
+- balconies: 21 slabs plus 21 semi-transparent railing panels, only where recorded floors exist;
+- parapets: one global `InstancedMesh`; current scene uses 337;
+- ground-floor base panels: 317 dark plinth panels; 39 residential/generic entrances with
+  39 entrance canopies; storefront glazing 0 because current known buildings are not tagged
+  commercial/public;
+- residential AC units: 109 deterministic illustrative boxes, only on generic/known
+  residential buildings and marked visual-only;
 - rooftop equipment: one `InstancedMesh`; enabled only for `full` evidence, current scene 0;
 - unknown outlines: dashed amber edges, current scene 59.
 
@@ -49,10 +61,12 @@ display filter only.
 
 ## Lighting and environment
 
-- `MeshStandardMaterial` walls/roofs with different roughness.
+- `MeshStandardMaterial` walls/roofs with different roughness; walls use procedural facade
+  canvas textures; glass uses `MeshPhysicalMaterial` reflection and clearcoat.
 - ACES Filmic tone mapping and sRGB output.
 - PCF soft shadows, directional sun and hemisphere fill.
 - Camera-following three-stop sky shader and distance fog.
+- `RoomEnvironment` PMREM environment map for glass/entrance reflections.
 - Real OSM tree points only: instanced trunk plus three-lobe canopy, scaled from recorded
   height/crown. Current AOI has zero real tree points, so no decorative trees are created.
 
@@ -72,11 +86,17 @@ them, and `visual_detail` metadata declares decorative-only origin.
 Local sample measurement in headless Chrome after warm-up (not a guarantee for future full
 route or other GPUs):
 
-- 约56–57 FPS
-- 498 draw calls
-- 81,839 triangles
-- 177 geometries
-- 3 textures
+- 约21–22 FPS in the headless Chromium/software-GPU QA run (real desktop GPU needs its own
+  measurement);
+- 510 draw calls;
+- 54,305 triangles;
+- 185 geometries;
+- 11 textures.
+
+The lower headless FPS relative to the pre-facade build is the cost of textured walls,
+reflective glazing and additional material state. Triangle count stays modest; the main
+next performance task is batching buildings by shared facade template and adding distance
+LOD rather than removing visual detail.
 
 The smoke output prints live FPS/draw calls/triangles/geometry/texture metrics in the viewer
 and CI logs.

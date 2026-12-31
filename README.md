@@ -118,7 +118,7 @@ pnpm run test:frontend
 
 按专家方案建立 `data` / `street` 双 Render Profile，共享同一几何与数据层。数据模式只按高度来源着色，不显示装饰；街景模式启用独立 `visual_detail` 图层。建筑细节按证据分为 `minimal / low_detail / generic / floors_known / full`：59栋未知高度仅显示中性简化体块和琥珀虚线边界且可关闭预览，6栋身份复核/近似轮廓为低细节，39栋CMAB高度为通用程序化窗格，1栋有记录楼层的建筑按楼层生成窗格和阳台。所有窗格/阳台/女儿墙/屋顶设备都标记 `visualOnly=true`、`procedural_street_profile`，不写回 GeoJSON 或高度属性。
 
-当前样例生成5,399个实例窗格、21个阳台、337段女儿墙、59条未知建筑虚线轮廓，屋顶设备0（无A级完整证据）。无逐窗Mesh，装饰不参与建筑拾取。浏览器实测热身后约57 FPS、498 Draw Calls、81,839三角形；该数值仅代表当前302.5米样例与本机环境。验收截图位于 `reports/visual_qa/`，详细规格与后续P2-P5边界见 [VISUAL_ART_UPGRADE.md](docs/VISUAL_ART_UPGRADE.md)。
+当前样例生成4,029个反射玻璃窗格及同量透明窗框、50个窗台、50个竖向中梃、21个阳台板与21片栏板、337段女儿墙、317块底层基座、39个入口与雨棚、109个程序化空调机位、59条未知建筑虚线轮廓，屋顶设备0（无A级完整证据）。街景墙面使用共享米制模数的程序化灰泥/瓷砖/石材/幕墙 CanvasTexture；无逐窗Mesh，装饰不参与建筑拾取。Headless Chromium/软件GPU验收环境实测约21–22 FPS、510 Draw Calls、54,305三角形、11纹理；真实桌面GPU需单独测量，不能把该软件环境数值当作目标设备性能。验收截图位于 `reports/visual_qa/`，详细规格与后续P2-P5边界见 [VISUAL_ART_UPGRADE.md](docs/VISUAL_ART_UPGRADE.md)。
 
 ## Three.js 验证页
 
