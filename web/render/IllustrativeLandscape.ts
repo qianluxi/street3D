@@ -3,13 +3,29 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export type IllustrativeLandscapeStats = {
   treeInstances: number;
+  shrubInstances: number;
   vergeSegments: number;
   routeLengthM: number;
+  treeFormCounts: [number, number, number];
+};
+
+type TreeInstance = {
+  east: number;
+  north: number;
+  form: 0 | 1 | 2;
+  heightScale: number;
+  widthScale: number;
+  rotation: number;
+  colorIndex: number;
 };
 
 function mergeColored(geometries: THREE.BufferGeometry[], color: THREE.Color): THREE.BufferGeometry {
-  const merged = mergeGeometries(geometries, false);
+  const nonIndexed = geometries.map((geometry) => (geometry.index ? geometry.toNonIndexed() : geometry));
+  const merged = mergeGeometries(nonIndexed, false);
   geometries.forEach((geometry) => geometry.dispose());
+  nonIndexed.forEach((geometry) => {
+    if (!geometries.includes(geometry)) geometry.dispose();
+  });
   if (!merged) throw new Error("Failed to merge illustrative landscape geometry");
   const count = merged.getAttribute("position").count;
   const colors = new Float32Array(count * 3);
@@ -39,7 +55,8 @@ export function createIllustrativeStreetLandscape(
     notSurveyed: true,
   };
 
-  const treePositions: Array<{ east: number; north: number; scale: number; rotation: number }> = [];
+  const treePositions: TreeInstance[] = [];
+  const shrubPositions: Array<{ east: number; north: number; scale: number; rotation: number }> = [];
   const vergePositions: number[] = [];
   const vergeIndices: number[] = [];
   let routeLength = 0;
@@ -63,7 +80,6 @@ export function createIllustrativeStreetLandscape(
       const ny = tx;
       routeLength += length;
 
-      // Low muted verge strips just outside the estimated 7 m carriageway.
       for (const side of [-1, 1]) {
         const centerOffset = side * vergeCenterOffset;
         const leftOffset = centerOffset + vergeHalfWidth;
@@ -89,67 +105,150 @@ export function createIllustrativeStreetLandscape(
           const offset = side * (treeOffset + jitterAcross);
           const east = a[0] + tx * (along + jitterAlong) + nx * offset;
           const north = a[1] + ty * (along + jitterAlong) + ny * offset;
+          const form = (serial % 3) as 0 | 1 | 2;
+          const heightScale = form === 1
+            ? 0.94 + ((serial * 29) % 11) * 0.024
+            : 0.86 + ((serial * 29) % 11) * 0.027;
+          const widthScale = form === 2
+            ? 1.0 + ((serial * 19) % 9) * 0.025
+            : form === 1
+              ? 0.78 + ((serial * 19) % 7) * 0.02
+              : 0.9 + ((serial * 19) % 9) * 0.022;
           treePositions.push({
             east,
             north,
-            scale: 0.88 + ((serial * 29) % 11) * 0.026,
+            form,
+            heightScale,
+            widthScale,
             rotation: (serial * 2.399963) % (Math.PI * 2),
+            colorIndex: (serial * 5 + form) % 6,
           });
         }
+      }
+
+      // Low shrubs inside/edges of the verge, sparser than trees and alternating sides.
+      const shrubSpacing = 13.5;
+      const firstShrub = shrubSpacing * 0.62 - (cumulative % shrubSpacing);
+      for (let along = firstShrub, serial = 0; along < length; along += shrubSpacing, serial++) {
+        const side = ((serial + Math.floor(cumulative / shrubSpacing)) % 2 === 0) ? 1 : -1;
+        const lateral = side * (vergeCenterOffset + ((serial * 7) % 5 - 2) * 0.08);
+        const east = a[0] + tx * (along + ((serial * 11) % 5 - 2) * 0.2) + nx * lateral;
+        const north = a[1] + ty * (along + ((serial * 11) % 5 - 2) * 0.2) + ny * lateral;
+        shrubPositions.push({
+          east,
+          north,
+          scale: 0.72 + ((serial * 23) % 9) * 0.055,
+          rotation: (serial * 1.91) % (Math.PI * 2),
+        });
       }
       cumulative += length;
     }
   }
 
-  const trunkGeometry = new THREE.CylinderGeometry(0.115, 0.17, 2.6, 6);
-  trunkGeometry.translate(0, 1.3, 0);
-  const trunkColor = new THREE.Color("#5a4d41");
-  const coloredTrunk = mergeColored([trunkGeometry], trunkColor);
-  const trunks = new THREE.InstancedMesh(coloredTrunk, new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.96,
-    metalness: 0.0,
-  }), Math.max(1, treePositions.length));
+  const trunkGeometry = new THREE.CylinderGeometry(0.105, 0.17, 2.7, 6);
+  trunkGeometry.translate(0, 1.35, 0);
+  const coloredTrunk = mergeColored([trunkGeometry], new THREE.Color("#5a4d41"));
+  const trunkMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0 });
+  const trunks = new THREE.InstancedMesh(coloredTrunk, trunkMaterial, Math.max(1, treePositions.length));
 
-  const lobeA = new THREE.IcosahedronGeometry(1.25, 1).translate(0, 3.55, 0);
-  const lobeB = new THREE.IcosahedronGeometry(0.92, 1).translate(0.72, 3.22, 0.38);
-  const lobeC = new THREE.IcosahedronGeometry(0.86, 1).translate(-0.62, 3.34, -0.34);
-  const canopyGeometry = mergeColored([lobeA, lobeB, lobeC], new THREE.Color("#ffffff"));
-  const canopies = new THREE.InstancedMesh(
-    canopyGeometry,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0 }),
-    Math.max(1, treePositions.length),
+  const formGeometries: [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry] = [
+    mergeColored([
+      new THREE.IcosahedronGeometry(1.22, 1).translate(0, 3.55, 0),
+      new THREE.IcosahedronGeometry(0.94, 1).translate(0.73, 3.22, 0.34),
+      new THREE.IcosahedronGeometry(0.88, 1).translate(-0.63, 3.34, -0.3),
+      new THREE.IcosahedronGeometry(0.7, 1).translate(0.12, 4.16, -0.08),
+    ], new THREE.Color("#ffffff")),
+    mergeColored([
+      new THREE.ConeGeometry(0.98, 3.05, 8).translate(0, 3.92, 0),
+      new THREE.IcosahedronGeometry(0.96, 1).translate(-0.08, 2.85, 0.1),
+      new THREE.IcosahedronGeometry(0.68, 1).translate(0.14, 4.72, -0.06),
+    ], new THREE.Color("#ffffff")),
+    mergeColored([
+      new THREE.IcosahedronGeometry(1.5, 1).scale(1.26, 0.72, 1.02).translate(0, 3.62, 0),
+      new THREE.IcosahedronGeometry(1.0, 1).translate(0.98, 3.42, 0.24),
+      new THREE.IcosahedronGeometry(0.94, 1).translate(-0.92, 3.48, -0.2),
+      new THREE.IcosahedronGeometry(0.76, 1).translate(0.12, 4.24, 0.04),
+    ], new THREE.Color("#ffffff")),
+  ];
+  const canopyMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0 });
+  const palette = ["#557254", "#64805b", "#58755c", "#728a65", "#4f6d52", "#7b916d"].map(
+    (color) => new THREE.Color(color),
   );
-  const palette = ["#5d7959", "#6d8561", "#59745b", "#778c69"].map((color) => new THREE.Color(color));
   const dummy = new THREE.Object3D();
+  const formMeshes: Array<THREE.InstancedMesh | null> = [null, null, null];
+  const formCounts: [number, number, number] = [0, 0, 0];
   treePositions.forEach((tree, index) => {
     dummy.position.set(tree.east, 0, -tree.north);
     dummy.rotation.set(0, tree.rotation, 0);
-    dummy.scale.set(tree.scale * 0.96, tree.scale, tree.scale * 0.96);
+    dummy.scale.set(tree.widthScale, tree.heightScale, tree.widthScale);
     dummy.updateMatrix();
     trunks.setMatrixAt(index, dummy.matrix);
-    canopies.setMatrixAt(index, dummy.matrix);
-    canopies.setColorAt(index, palette[index % palette.length]);
+  });
+  ([0, 1, 2] as const).forEach((form) => {
+    const indices = treePositions.map((tree, index) => (tree.form === form ? index : -1)).filter((index) => index >= 0);
+    formCounts[form] = indices.length;
+    if (!indices.length) return;
+    const mesh = new THREE.InstancedMesh(formGeometries[form], canopyMaterial, indices.length);
+    indices.forEach((treeIndex, instanceIndex) => {
+      const tree = treePositions[treeIndex];
+      dummy.position.set(tree.east, 0, -tree.north);
+      dummy.rotation.set(0, tree.rotation, 0);
+      dummy.scale.set(tree.widthScale, tree.heightScale, tree.widthScale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(instanceIndex, dummy.matrix);
+      mesh.setColorAt(instanceIndex, palette[tree.colorIndex % palette.length]);
+      formMeshes[form] = mesh;
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.name = `illustrative_street_tree_form_${form}`;
+    mesh.userData.visualOnly = true;
+    mesh.userData.visualOrigin = "procedural_illustrative_landscape";
+    mesh.userData.treeForm = form;
   });
   trunks.count = treePositions.length;
-  canopies.count = treePositions.length;
   trunks.instanceMatrix.needsUpdate = true;
-  canopies.instanceMatrix.needsUpdate = true;
-  if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
   trunks.castShadow = true;
   trunks.receiveShadow = true;
-  canopies.castShadow = true;
-  canopies.receiveShadow = true;
   trunks.name = "illustrative_street_tree_trunks";
-  canopies.name = "illustrative_street_tree_canopies";
   trunks.userData.visualOnly = true;
-  canopies.userData.visualOnly = true;
   trunks.userData.visualOrigin = "procedural_illustrative_landscape";
-  canopies.userData.visualOrigin = "procedural_illustrative_landscape";
-  if (treePositions.length) group.add(trunks, canopies);
-  else {
+  if (treePositions.length) {
+    group.add(trunks, ...formMeshes.filter((mesh): mesh is THREE.InstancedMesh => Boolean(mesh)));
+  } else {
     coloredTrunk.dispose();
-    canopyGeometry.dispose();
+    formGeometries.forEach((geometry) => geometry.dispose());
+  }
+
+  // Low shrub clusters soften the verge without pretending to be surveyed planting.
+  const shrubGeometry = mergeColored([
+    new THREE.IcosahedronGeometry(0.46, 1).scale(1.1, 0.72, 1.0).translate(0, 0.42, 0),
+    new THREE.IcosahedronGeometry(0.36, 1).scale(1.05, 0.76, 1.0).translate(0.38, 0.34, 0.18),
+    new THREE.IcosahedronGeometry(0.32, 1).translate(-0.32, 0.33, -0.16),
+  ], new THREE.Color("#ffffff"));
+  if (shrubPositions.length) {
+    const shrubs = new THREE.InstancedMesh(shrubGeometry, canopyMaterial, shrubPositions.length);
+    const shrubPalette = ["#607b59", "#6d8662", "#748c69"].map((color) => new THREE.Color(color));
+    shrubPositions.forEach((shrub, index) => {
+      dummy.position.set(shrub.east, 0, -shrub.north);
+      dummy.rotation.set(0, shrub.rotation, 0);
+      dummy.scale.set(shrub.scale, shrub.scale * 0.85, shrub.scale);
+      dummy.updateMatrix();
+      shrubs.setMatrixAt(index, dummy.matrix);
+      shrubs.setColorAt(index, shrubPalette[index % shrubPalette.length]);
+    });
+    shrubs.instanceMatrix.needsUpdate = true;
+    if (shrubs.instanceColor) shrubs.instanceColor.needsUpdate = true;
+    shrubs.castShadow = true;
+    shrubs.receiveShadow = true;
+    shrubs.name = "illustrative_street_shrubs";
+    shrubs.userData.visualOnly = true;
+    shrubs.userData.visualOrigin = "procedural_illustrative_landscape";
+    group.add(shrubs);
+  } else {
+    shrubGeometry.dispose();
   }
 
   if (vergePositions.length) {
@@ -172,8 +271,10 @@ export function createIllustrativeStreetLandscape(
     group,
     stats: {
       treeInstances: treePositions.length,
+      shrubInstances: shrubPositions.length,
       vergeSegments: vergeIndices.length / 6,
       routeLengthM: Math.round(routeLength * 10) / 10,
+      treeFormCounts: formCounts,
     },
   };
 }

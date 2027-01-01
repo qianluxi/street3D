@@ -15,7 +15,7 @@ import { createAcUnitGeometry, createAcUnitMaterial } from "./render/BuildingDet
 import { createOutdoorEnvironmentTexture } from "./render/OutdoorEnvironment";
 import { createIllustrativeStreetLandscape } from "./render/IllustrativeLandscape";
 import { createStreetPostProcessor } from "./render/StreetPostProcessor";
-import { createWetStreetSurfaceMaterials } from "./render/StreetSurfaceMaterials";
+import { createLocalWetnessOverlay, createWetStreetSurfaceMaterials } from "./render/StreetSurfaceMaterials";
 import {
   createWindowFrameGeometry,
   createWindowFrameMaterial,
@@ -141,6 +141,7 @@ for (const name of [
   "tree_rows",
   "route_centerline",
   "illustrative_landscape",
+  "wet_ground_overlay",
   "aoi",
   "review_candidates",
   "visual_detail",
@@ -214,6 +215,8 @@ const renderDiagnostics = {
   windowInstances: 0,
   windowFrameInstances: 0,
   windowRevealInstances: 0,
+  windowGlassVariants: 3,
+  windowGlassVariantCounts: [] as number[],
   windowSillInstances: 0,
   windowLintelInstances: 0,
   windowMullionInstances: 0,
@@ -267,8 +270,18 @@ const renderDiagnostics = {
   streetRouteWidthM: 0.28,
   illustrativeLandscapeVisible: false,
   illustrativeTreeInstances: 0,
+  illustrativeTreeForms: 0,
+  illustrativeTreeFormCounts: [] as number[],
+  illustrativeShrubInstances: 0,
   illustrativeVergeSegments: 0,
   streetSurfaceMode: "data_flat",
+  wetOverlayVisible: false,
+  wetOverlayPuddles: 0,
+  wetOverlayDampPatches: 0,
+  wetOverlayWidthM: 0,
+  wetOverlayHeightM: 0,
+  wetOverlayCanvasWidth: 0,
+  wetOverlayCanvasHeight: 0,
   postFxActive: false,
   postFxMode: "forward",
   postFxPipeline: "linear_hdr_msaa4_single_pass",
@@ -628,6 +641,7 @@ function addProceduralVisualDetails(): void {
   fineFacadeDetails = fineDetailGroup;
   fineDetailChunks = [];
   const windowMatrices: THREE.Matrix4[] = [];
+  const windowVariantMatrices: [THREE.Matrix4[], THREE.Matrix4[], THREE.Matrix4[]] = [[], [], []];
   const frameMatrices: THREE.Matrix4[] = [];
   const revealMatrices: THREE.Matrix4[] = [];
   const sillMatrices: THREE.Matrix4[] = [];
@@ -856,6 +870,9 @@ function addProceduralVisualDetails(): void {
               0.02,
               facadeQuaternion,
             );
+            const variantSeed = visualHash(`${part.featureId}:${facade.index}:${floor}:${bay}:${windowMatrices.length}`) % 10;
+            const windowGlassVariant: 0 | 1 | 2 = variantSeed < 5 ? 0 : variantSeed < 8 ? 1 : 2;
+            windowVariantMatrices[windowGlassVariant].push(windowMatrices[windowMatrices.length - 1]);
             pushMatrix(
               revealMatrices,
               start[0] + tx * along + nx * revealOffset,
@@ -1177,17 +1194,27 @@ function addProceduralVisualDetails(): void {
     return matrices.length;
   };
 
-  const windowGlassMaterial = createWindowGlassMaterial();
-
-  renderDiagnostics.windowInstances = addInstances(
-    "procedural_windows",
-    windowMatrices,
-    new THREE.PlaneGeometry(1, 1),
-    windowGlassMaterial,
-    false,
-    false,
-    "coarse",
-  );
+  const windowGlassMaterials: [
+    THREE.MeshPhysicalMaterial,
+    THREE.MeshPhysicalMaterial,
+    THREE.MeshPhysicalMaterial,
+  ] = [createWindowGlassMaterial(0), createWindowGlassMaterial(1), createWindowGlassMaterial(2)];
+  renderDiagnostics.windowInstances = 0;
+  renderDiagnostics.windowGlassVariantCounts = [];
+  windowGlassMaterials.forEach((material, variant) => {
+    const count = addInstances(
+      `procedural_windows_v${variant}`,
+      windowVariantMatrices[variant],
+      new THREE.PlaneGeometry(1, 1),
+      material,
+      false,
+      false,
+      "coarse",
+    );
+    renderDiagnostics.windowInstances += count;
+    renderDiagnostics.windowGlassVariantCounts[variant] = count;
+  });
+  const windowGlassMaterial = windowGlassMaterials[0];
   renderDiagnostics.windowRevealInstances = addInstances(
     "procedural_window_reveals",
     revealMatrices,
@@ -1464,7 +1491,9 @@ function setRenderProfile(profile: RenderProfile): void {
   if (roadSurfaceMesh && roadDataMaterial && roadStreetMaterial) {
     roadSurfaceMesh.material = profile === "street" ? roadStreetMaterial : roadDataMaterial;
   }
-  renderDiagnostics.streetSurfaceMode = profile === "street" ? "wet_procedural_puddles" : "data_flat";
+  renderDiagnostics.streetSurfaceMode = profile === "street" ? "two_layer_wet_street" : "data_flat";
+  groups.wet_ground_overlay.visible = profile === "street";
+  renderDiagnostics.wetOverlayVisible = profile === "street";
   updateStreetPostFxState();
   renderDiagnostics.profile = profile;
   renderDiagnostics.visualDetailVisible = profile === "street";
@@ -2034,11 +2063,32 @@ async function boot(): Promise<void> {
   if (routeDataMesh) routeDataMesh.name = "route_ribbon_data";
   if (routeStreetMesh) routeStreetMesh.name = "route_thin_line_street";
   const routeLines = (sceneData.layers.route_centerline ?? []).flatMap((feature) => lineParts(feature.geometry));
+  const localWetness = createLocalWetnessOverlay(
+    {
+      minEast: bounds.min.x,
+      maxEast: bounds.max.x,
+      minNorth: -bounds.max.z,
+      maxNorth: -bounds.min.z,
+    },
+    routeLines,
+    renderer.capabilities.getMaxAnisotropy(),
+    36,
+  );
+  groups.wet_ground_overlay.add(localWetness.mesh);
+  renderDiagnostics.wetOverlayPuddles = localWetness.stats.puddles;
+  renderDiagnostics.wetOverlayDampPatches = localWetness.stats.dampPatches;
+  renderDiagnostics.wetOverlayWidthM = localWetness.stats.widthM;
+  renderDiagnostics.wetOverlayHeightM = localWetness.stats.heightM;
+  renderDiagnostics.wetOverlayCanvasWidth = localWetness.stats.canvasWidth;
+  renderDiagnostics.wetOverlayCanvasHeight = localWetness.stats.canvasHeight;
   scene.remove(groups.illustrative_landscape);
   const illustrativeLandscape = createIllustrativeStreetLandscape(routeLines, 3.5);
   groups.illustrative_landscape = illustrativeLandscape.group;
   scene.add(groups.illustrative_landscape);
   renderDiagnostics.illustrativeTreeInstances = illustrativeLandscape.stats.treeInstances;
+  renderDiagnostics.illustrativeTreeForms = illustrativeLandscape.stats.treeFormCounts.filter((count) => count > 0).length;
+  renderDiagnostics.illustrativeTreeFormCounts = [...illustrativeLandscape.stats.treeFormCounts];
+  renderDiagnostics.illustrativeShrubInstances = illustrativeLandscape.stats.shrubInstances;
   renderDiagnostics.illustrativeVergeSegments = illustrativeLandscape.stats.vergeSegments;
   addAoi(sceneData.layers.aoi);
   configureSunForSceneBounds();

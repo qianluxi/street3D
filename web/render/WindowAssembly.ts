@@ -71,20 +71,80 @@ export function createWindowFrameMaterial(): THREE.MeshStandardMaterial {
   });
 }
 
-export function createWindowGlassMaterial(): THREE.MeshPhysicalMaterial {
-  // Architectural glass is a dielectric, not a metal. Clearcoat plus PMREM environment
-  // reflection gives visible highlights while keeping metalness at zero.
+export function createWindowGlassMaterial(variant: 0 | 1 | 2 = 0): THREE.MeshPhysicalMaterial {
+  // Architectural glass is a dielectric, not a metal. Three deterministic variants avoid a
+  // single flat blue pane across every building: a sheer cool pane, a darker high-reflectance
+  // pane and a slightly warm occupied/interior-lit pane. Variants are chosen from feature/bay
+  // identity in main.ts, never at random at runtime.
+  const presets: Array<{
+    name: string;
+    color: string;
+    roughness: number;
+    clearcoat: number;
+    clearcoatRoughness: number;
+    envMapIntensity: number;
+    reflectivity: number;
+    emissive: string;
+    emissiveIntensity: number;
+    transparent: boolean;
+    opacity: number;
+  }> = [
+    {
+      name: "glass_sheer_cool",
+      color: "#7696a3",
+      roughness: 0.10,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.10,
+      envMapIntensity: 1.65,
+      reflectivity: 0.64,
+      emissive: "#12242b",
+      emissiveIntensity: 0.032,
+      transparent: true,
+      opacity: 0.86,
+    },
+    {
+      name: "glass_dark_reflective",
+      color: "#3f5b67",
+      roughness: 0.075,
+      clearcoat: 0.82,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.88,
+      reflectivity: 0.72,
+      emissive: "#0a1418",
+      emissiveIntensity: 0.02,
+      transparent: false,
+      opacity: 1.0,
+    },
+    {
+      name: "glass_warm_interior",
+      color: "#8b968e",
+      roughness: 0.18,
+      clearcoat: 0.5,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 1.28,
+      reflectivity: 0.56,
+      emissive: "#6b562f",
+      emissiveIntensity: 0.105,
+      transparent: false,
+      opacity: 1.0,
+    },
+  ];
+  const preset = presets[variant];
   return new THREE.MeshPhysicalMaterial({
-    color: "#6f909e",
-    roughness: 0.13,
+    name: preset.name,
+    color: preset.color,
+    roughness: preset.roughness,
     metalness: 0.0,
-    clearcoat: 0.62,
-    clearcoatRoughness: 0.12,
-    envMapIntensity: 1.55,
+    clearcoat: preset.clearcoat,
+    clearcoatRoughness: preset.clearcoatRoughness,
+    envMapIntensity: preset.envMapIntensity,
     ior: 1.5,
-    reflectivity: 0.62,
-    emissive: "#13232b",
-    emissiveIntensity: 0.045,
+    reflectivity: preset.reflectivity,
+    emissive: preset.emissive,
+    emissiveIntensity: preset.emissiveIntensity,
+    transparent: preset.transparent,
+    opacity: preset.opacity,
+    depthWrite: !preset.transparent,
     side: THREE.DoubleSide,
   });
 }

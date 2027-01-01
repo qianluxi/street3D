@@ -269,6 +269,10 @@ const visualProfileOk =
   dataModeState.windowLintelInstances === dataModeState.windowInstances &&
   dataModeState.windowMullionInstances > 0 &&
   dataModeState.windowMullionInstances <= dataModeState.windowInstances &&
+  dataModeState.windowGlassVariants === 3 &&
+  dataModeState.windowGlassVariantCounts.length === 3 &&
+  dataModeState.windowGlassVariantCounts.every((count) => count > 0) &&
+  dataModeState.windowGlassVariantCounts.reduce((sum, count) => sum + count, 0) === dataModeState.windowInstances &&
   dataModeState.balconyInstances > 0 &&
   dataModeState.balconyRailInstances === dataModeState.balconyInstances &&
   dataModeState.balconySideInstances === dataModeState.balconyInstances * 2 &&
@@ -315,11 +319,25 @@ const visualProfileOk =
   dataModeState.postFxPassCalls === 0 &&
   dataModeState.postFxPipeline === "linear_hdr_msaa4_single_pass" &&
   dataModeState.streetSurfaceMode === "data_flat" &&
+  dataModeState.wetOverlayVisible === false &&
+  dataModeState.wetOverlayPuddles >= 4 &&
+  dataModeState.wetOverlayPuddles <= 32 &&
+  dataModeState.wetOverlayDampPatches > 0 &&
+  dataModeState.wetOverlayWidthM > 200 &&
+  dataModeState.wetOverlayWidthM < 1100 &&
+  dataModeState.wetOverlayHeightM > 150 &&
+  dataModeState.wetOverlayHeightM < 900 &&
+  dataModeState.wetOverlayCanvasWidth === 1024 &&
   dataModeState.routeStyle === "data_ribbon" &&
   dataRouteVisibility.data === true &&
   dataRouteVisibility.street === false &&
   dataModeState.illustrativeLandscapeVisible === false &&
   dataModeState.illustrativeTreeInstances > 0 &&
+  dataModeState.illustrativeTreeForms === 3 &&
+  dataModeState.illustrativeTreeFormCounts.length === 3 &&
+  dataModeState.illustrativeTreeFormCounts.every((count) => count > 0) &&
+  dataModeState.illustrativeTreeFormCounts.reduce((sum, count) => sum + count, 0) === dataModeState.illustrativeTreeInstances &&
+  dataModeState.illustrativeShrubInstances > 0 &&
   dataModeState.illustrativeVergeSegments > 0 &&
   dataModeState.unknownPreviewVisible === true &&
   dataModeState.unknownOutlineInstances === 59 &&
@@ -338,10 +356,11 @@ const visualProfileOk =
   streetModeState.postFxActive === true &&
   streetModeState.postFxMode === "cinematic_hdr_grade" &&
   streetModeState.postFxPassCalls === 1 &&
-  streetModeState.streetSurfaceMode === "wet_procedural_puddles" &&
+  streetModeState.streetSurfaceMode === "two_layer_wet_street" &&
+  streetModeState.wetOverlayVisible === true &&
   postFxOffState.postFxActive === false &&
   postFxOffState.postFxMode === "forward" &&
-  postFxOffState.streetSurfaceMode === "wet_procedural_puddles" &&
+  postFxOffState.streetSurfaceMode === "two_layer_wet_street" &&
   postFxOnState.postFxActive === true &&
   postFxOnState.postFxPassCalls === 1 &&
   streetModeState.shadows === true &&
@@ -388,13 +407,15 @@ const visualProfileOk =
   dataModeRestoredState.unknownPreviewVisible === true &&
   dataModeRestoredState.illustrativeLandscapeVisible === false &&
   dataModeRestoredState.streetSurfaceMode === "data_flat" &&
+  dataModeRestoredState.wetOverlayVisible === false &&
   dataModeRestoredState.postFxActive === false &&
   hiddenUnknownInData === 0 &&
   streetModeRestoredState.profile === "street" &&
   streetModeRestoredState.visualDetailVisible === true &&
   streetModeRestoredState.unknownPreviewVisible === false &&
   streetModeRestoredState.illustrativeLandscapeVisible === true &&
-  streetModeRestoredState.streetSurfaceMode === "wet_procedural_puddles" &&
+  streetModeRestoredState.streetSurfaceMode === "two_layer_wet_street" &&
+  streetModeRestoredState.wetOverlayVisible === true &&
   streetModeRestoredState.postFxActive === true &&
   hiddenUnknownStreetRestored === 59 &&
   unknownFocused === true &&
@@ -494,6 +515,8 @@ const ok =
   renderInfo.clusteredTreeCanopy === true &&
   renderInfo.environmentType === "outdoor_procedural_sky" &&
   renderInfo.illustrativeTreeInstances > 0 &&
+  renderInfo.illustrativeTreeForms === 3 &&
+  renderInfo.illustrativeShrubInstances > 0 &&
   renderInfo.unknownPreviewPolicy === "data_default_on_street_default_off" &&
   renderInfo.postFxPipeline === "linear_hdr_msaa4_single_pass" &&
   treeInstanceCount === report.counts.trees &&
@@ -531,6 +554,8 @@ console.log(JSON.stringify({
     windowSillInstances: streetModeState.windowSillInstances,
     windowLintelInstances: streetModeState.windowLintelInstances,
     windowMullionInstances: streetModeState.windowMullionInstances,
+    windowGlassVariants: streetModeState.windowGlassVariants,
+    windowGlassVariantCounts: streetModeState.windowGlassVariantCounts,
     balconyInstances: streetModeState.balconyInstances,
     balconyRailInstances: streetModeState.balconyRailInstances,
     balconySideInstances: streetModeState.balconySideInstances,
@@ -586,12 +611,22 @@ console.log(JSON.stringify({
     },
     dataSurfaceMode: dataModeState.streetSurfaceMode,
     streetSurfaceMode: streetModeState.streetSurfaceMode,
+    wetOverlayVisible: streetModeState.wetOverlayVisible,
+    wetOverlayPuddles: streetModeState.wetOverlayPuddles,
+    wetOverlayDampPatches: streetModeState.wetOverlayDampPatches,
+    wetOverlayWidthM: streetModeState.wetOverlayWidthM,
+    wetOverlayHeightM: streetModeState.wetOverlayHeightM,
+    wetOverlayCanvasWidth: streetModeState.wetOverlayCanvasWidth,
+    wetOverlayCanvasHeight: streetModeState.wetOverlayCanvasHeight,
     routeStyle: streetModeState.routeStyle,
     streetRouteWidthM: streetModeState.streetRouteWidthM,
     dataRouteVisibility,
     streetRouteVisibility,
     illustrativeLandscapeVisible: streetModeState.illustrativeLandscapeVisible,
     illustrativeTreeInstances: streetModeState.illustrativeTreeInstances,
+    illustrativeTreeForms: streetModeState.illustrativeTreeForms,
+    illustrativeTreeFormCounts: streetModeState.illustrativeTreeFormCounts,
+    illustrativeShrubInstances: streetModeState.illustrativeShrubInstances,
     illustrativeVergeSegments: streetModeState.illustrativeVergeSegments,
     illustrativeMeta,
     unknownPreviewPolicy: streetModeState.unknownPreviewPolicy,

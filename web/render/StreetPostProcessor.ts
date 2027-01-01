@@ -69,6 +69,7 @@ const fragmentShader = `
     color += max(wide - vec3(1.15), vec3(0.0)) * uGlow;
 
     color = acesFilmic(max(color, vec3(0.0)) * uExposure);
+    color = clamp((color - vec3(0.18)) * 1.055 + vec3(0.18), vec3(0.0), vec3(1.0));
 
     // Restrained urban grade: cool shade, slightly warm daylight highlights, modest saturation.
     float l = gradeLuma(color);
@@ -118,11 +119,11 @@ export function createStreetPostProcessor(renderer: THREE.WebGLRenderer): Street
       tDiffuse: { value: target.texture },
       uTexel: { value: new THREE.Vector2(1, 1) },
       uTime: { value: 0 },
-      uExposure: { value: 1.08 },
-      uVignette: { value: 0.18 },
+      uExposure: { value: 1.02 },
+      uVignette: { value: 0.16 },
       uGrain: { value: 0.0065 },
-      uSharpen: { value: 0.24 },
-      uGlow: { value: 0.12 },
+      uSharpen: { value: 0.22 },
+      uGlow: { value: 0.10 },
       uAspect: { value: 1 },
     },
     vertexShader,
