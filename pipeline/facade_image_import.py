@@ -16,6 +16,7 @@ EVIDENCE = ROOT / "data" / "facade_evidence"
 
 ALLOWED_LICENSES = {
     "project_owned",
+    "licensed_third_party_derivative",
     "CC0-1.0",
     "CC-BY-4.0",
     "CC-BY-SA-4.0",
@@ -110,6 +111,7 @@ def license_audit(
     author: str | None,
     source_url: str | None,
     attribution: str | None,
+    authorization_reference: str | None = None,
 ) -> dict[str, Any]:
     issues: list[str] = []
     if license_name not in ALLOWED_LICENSES:
@@ -121,11 +123,14 @@ def license_audit(
             issues.append("missing_source_url_for_open_license")
         if license_name.startswith("CC-BY") and not attribution:
             issues.append("missing_attribution_text")
+        if license_name == "licensed_third_party_derivative" and not authorization_reference:
+            issues.append("missing_written_authorization_reference_for_third_party_derivative")
     return {
         "license": license_name,
         "license_ok": not issues,
         "issues": issues,
         "allowlist": sorted(ALLOWED_LICENSES),
+        "authorization_reference": authorization_reference,
     }
 
 
@@ -136,6 +141,8 @@ def import_image(
     author: str | None = None,
     source_url: str | None = None,
     attribution: str | None = None,
+    authorization_reference: str | None = None,
+    source_provider: str = "local_capture",
     captured_at: str | None = None,
     camera_heading_deg: float | None = None,
     camera_pitch_deg: float | None = None,
@@ -171,7 +178,7 @@ def import_image(
     stored_rel = f"images/raw/{image_id}.{extension}"
     stored_path = evidence_dir / stored_rel
     shutil.copy2(input_path, stored_path)
-    audit = license_audit(license_name, author, source_url, attribution)
+    audit = license_audit(license_name, author, source_url, attribution, authorization_reference)
     record = {
         "image_id": image_id,
         "original_filename": input_path.name,
@@ -188,6 +195,8 @@ def import_image(
         "author": author,
         "source_url": source_url,
         "attribution": attribution,
+        "authorization_reference": authorization_reference,
+        "source_provider": source_provider,
         **audit,
         "camera": {
             "heading_deg": camera_heading_deg,

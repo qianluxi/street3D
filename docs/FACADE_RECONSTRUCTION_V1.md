@@ -25,8 +25,9 @@
 
 照片导入时记录并校验：
 
-- `project_owned`、`CC0-1.0`、`CC-BY-4.0`、`CC-BY-SA-4.0` 为当前允许集合；
+- `project_owned`、`licensed_third_party_derivative`、`CC0-1.0`、`CC-BY-4.0`、`CC-BY-SA-4.0` 为当前允许集合；
 - CC-BY / CC-BY-SA 必须提供作者、来源 URL、署名文本和许可信息；
+- `licensed_third_party_derivative` 专用于有书面授权的第三方截图/照片，必须提供非空 `authorization_reference` 与 `source_provider`；
 - Web 端只加载 `license_ok=true`、等级 A/B/C、`verification_status` 为 `reviewed` / `verified` / `limited_projection` 且纹理位于受控目录的证据；
 - 禁止抓取或截图百度地图 / 百度全景作为纹理或摄影测量输入，除非取得明确书面授权。
 
@@ -56,6 +57,7 @@ web/public/data/
 - `pipeline/facade_inventory.py`：逐栋逐立面清单、朝向、临街评分、证据等级与试点计划。
 - `pipeline/facade_image_import.py`：图片哈希、EXIF、许可审计、亮度/对比度/清晰度检测。
 - `pipeline/facade_rectification.py`：NumPy 单应矩阵 + 双线性采样透视校正 + 遮挡蒙版。
+- `pipeline/facade_multiview.py`：多角度授权截图/照片的配准、曝光归一、质量加权与融合。
 - `pipeline/facade_evidence.py`：覆盖调查、绑定、Web 导出、CLI 编排。
 
 核心 Web 模块：
@@ -143,7 +145,54 @@ web/public/data/
 4. Web 面板使用 `MeshBasicMaterial` 显示校正图像，避免再被太阳/墙面 PBR 二次着色；数据模式仍使用原始高度来源配色。
 5. 页面状态区显示：`实景立面证据：X / 759（A/B/C/D）· 程序化回退 Y · 公开影像调查状态`。
 
-## 8. 验收体系
+## 8. 多角度授权截图 / 照片融合算法
+
+**边界说明：代码不自动打开百度地图抓图、截图、破解全景瓦片或下载影像。** 只有取得百度或
+其他数据方明确允许“下载/保存/计算机视觉处理/衍生纹理与发布”的书面授权后，才可由用户手动
+提供多张授权截图，以 `licensed_third_party_derivative` 与 `authorization_reference` 导入；
+否则继续使用自行拍摄照片，或只用百度官方 JSAPI 做交互对照。
+
+`pipeline/facade_multiview.py` 对同一建筑同一立面的多张已透视校正视图执行：
+
+1. **统一到米制画布**：按立面 `length_m / height_m` 输出统一分辨率；原始有效像素面积
+   低于目标时降低该视图权重，避免远图/小图被放大后与近景等权。
+2. **曝光归一**：以参考视图有效区域平均亮度为目标，对每张视图做限制在 `0.62–1.55`
+   的亮度增益。
+3. **梯度相位相关配准**：对亮度梯度图加 Hann 窗做 FFT 相位相关，抛物线插值获得亚像素
+   平移；最大允许位移为画布 4%，峰值比不足 `1.8` 时忽略并保持校正后的原始位置。
+4. **逐像素可信度权重**：
+   - 用户指定权重；
+   - 分辨密度因子（原始校正图像素 / 目标像素的平方根）；
+   - 视线角度因子：相机 `heading_deg` 与立面理想正面方向（外法线朝向 + 180°）的夹角余弦，
+     斜视角降低权重；
+   - 局部清晰度因子：5×5 平滑梯度幅值相对全图清晰度中位数，限制在 `0.28–2.0`；
+   - 中心先验：越靠校正图边缘权重略低（最低 `0.68`）；
+   - 遮挡蒙版权重为 0，平移配准后同步移动；
+5. **加权融合**：`RGB = Σ(w_i × RGB_i) / Σw_i`，输出融合 PNG 与归一化置信度图，
+   全零权重区域回退到参考视图；
+6. **可追溯输出**：`multiview_fusions.json` 保存每张图的配准位移/峰值比、曝光增益、
+   角度差、平均权重与权重占比；`bind-fusion` 将融合结果作为 B 级证据绑定，Web 导出仍走
+   同一许可/审核门禁。
+
+CLI 示例（`--view` 格式 `image_id:rectification_id[:user_weight]`，至少两张）：
+
+```powershell
+.\.venv\Scripts\python.exe -m pipeline.facade_evidence fuse-views `
+  --building-id osm_building_way_154108890 --facade-key front `
+  --view img_aaaaaaaaaaaa:rect_111111111111:1.0 `
+  --view img_bbbbbbbbbbbb:rect_222222222222:0.8 `
+  --view img_cccccccccccc:rect_333333333333:0.6 `
+  --reference-image-id img_aaaaaaaaaaaa --output-width 1600
+
+.\.venv\Scripts\python.exe -m pipeline.facade_evidence bind-fusion `
+  --fusion-id fusion_xxxxxxxxxxxx `
+  --building-id osm_building_way_154108890 --facade-key front `
+  --grade B --verification-status reviewed --confidence high
+
+.\.venv\Scripts\python.exe -m pipeline.facade_evidence export
+```
+
+## 9. 验收体系
 
 每个绑定立面至少保存/检查：
 
@@ -156,11 +205,11 @@ web/public/data/
 
 自动化门禁：
 
-- Python：清单 105 栋 / 759 立面、试点 5 栋等待照片、许可允许/拒绝、导入校验、单位单应往返、透视校正、绑定、WebP 导出、覆盖统计、无令牌调查状态。
+- Python：清单 105 栋 / 759 立面、试点 5 栋等待照片、许可允许/拒绝（含第三方授权引用）、导入校验、单位单应往返、透视校正、相位相关位移恢复、多视图融合/置信度/绑定/WebP 导出、覆盖统计、无令牌调查状态。
 - 浏览器：空证据时保持 0/759 与 759 回退；内存 DataURL 测试验证 reviewed B 级可加载、非白名单许可被拒、front 精确匹配、错误建筑被拒、纹理材质创建；投影面板 2 三角形绕序与 0..1 UV 检查。
 - 现有 18+ 项 P1 / 前端 / API / 性能回归继续保留。
 
-## 9. 阶段与后续
+## 10. 阶段与后续
 
 - **Phase 1（本轮完成）**：证据清单、覆盖率调查、许可记录、照片导入、质量检测、四点透视校正、蒙版、绑定、Web 清单导出、Web 回退/优先切换、自动化测试。
 - **Phase 2（等待真实授权照片）**：对 5 栋试点前立面完成真实照片校正与 Web 映射，并做同视角人工对照；当前没有伪造照片，因此未声称完成。

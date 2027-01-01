@@ -18,6 +18,11 @@ export type FacadeEvidenceRecord = {
   author?: string | null;
   source_url?: string | null;
   attribution?: string | null;
+  authorization_reference?: string | null;
+  source_provider?: string | null;
+  source_type?: string;
+  fusion_id?: string | null;
+  source_images?: string[];
   captured_at?: string | null;
   source_image_id: string;
   rectification_id: string;
@@ -66,6 +71,7 @@ export type FacadeEvidenceState = {
 
 const ALLOWED_LICENSES = new Set([
   "project_owned",
+  "licensed_third_party_derivative",
   "CC0-1.0",
   "CC-BY-4.0",
   "CC-BY-SA-4.0",

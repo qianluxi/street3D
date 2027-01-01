@@ -15,6 +15,12 @@ from pipeline.facade_evidence import (
 )
 from pipeline.facade_image_import import import_image, load_manifest, validate_image
 from pipeline.facade_inventory import write_inventory
+from pipeline.facade_multiview import (
+    _gradient_magnitude,
+    _phase_correlation_displacement,
+    bind_fusion,
+    fuse_facade_views,
+)
 from pipeline.facade_rectification import rectify_image
 
 
@@ -183,3 +189,130 @@ def test_public_source_survey_records_missing_tokens_without_network(
     assert report["conclusion"] == "no_open_imagery_coverage_verified_for_aoi"
     assert "do not scrape Baidu" in report["recommended_action"]
     assert (tmp_path / "public_source_survey.json").exists()
+
+
+def test_phase_correlation_recovers_subpixel_translation() -> None:
+    rng = np.random.default_rng(7)
+    reference = rng.random((180, 260)).astype(np.float32)
+    moving = np.roll(np.roll(reference, 4, axis=0), 7, axis=1)
+    dx, dy, peak_ratio = _phase_correlation_displacement(
+        _gradient_magnitude(reference),
+        _gradient_magnitude(moving),
+    )
+    assert dx == pytest.approx(-7.0, abs=0.15)
+    assert dy == pytest.approx(-4.0, abs=0.15)
+    assert peak_ratio > 10.0
+
+
+def test_multiview_fusion_registration_mask_and_web_export(tmp_path: Path) -> None:
+    evidence_dir = tmp_path / "evidence"
+    web_dir = tmp_path / "webdata"
+    initialize_workspace(evidence_dir)
+    inventory, _ = write_inventory(evidence_dir)
+    facade = max(
+        (item for item in inventory["facades"] if item["role"] == "front" and item["length_m"] >= 4.2),
+        key=lambda item: item["priority_score"],
+    )
+    first_photo = _synthetic_facade_photo(tmp_path / "view1.png")
+    # Second view: brighter and translated by (10, 6) pixels, simulating a nearby multi-angle shot.
+    base = np.asarray(Image.open(first_photo).convert("RGB"), dtype=np.int16)
+    shifted = np.zeros_like(base)
+    shifted[6:, 10:] = np.clip(base[:-6, :-10] * 1.16, 0, 255)
+    second_photo = tmp_path / "view2.png"
+    Image.fromarray(shifted.astype(np.uint8), mode="RGB").save(second_photo, format="PNG")
+    corners = [(260.0, 170.0), (1370.0, 130.0), (1460.0, 880.0), (190.0, 900.0)]
+    aspect = facade["length_m"] / facade["height_m"]
+    views = []
+    rects = []
+    for index, (photo, heading) in enumerate([(first_photo, 180.0), (second_photo, 196.0)]):
+        record = import_image(
+            photo,
+            license_name="project_owned",
+            author="Multi View Test",
+            camera_heading_deg=heading,
+            evidence_dir=evidence_dir,
+        )
+        validate_image(record["image_id"], evidence_dir)
+        rect = rectify_image(
+            record["image_id"],
+            corners,
+            output_width=700,
+            metric_aspect=aspect,
+            evidence_dir=evidence_dir,
+        )
+        rects.append(rect)
+        views.append({"image_id": record["image_id"], "rectification_id": rect["rectification_id"], "weight": 1.0})
+    fusion = fuse_facade_views(
+        facade["building_id"],
+        facade["facade_key"],
+        views,
+        output_width=600,
+        reference_image_id=views[0]["image_id"],
+        evidence_dir=evidence_dir,
+    )
+    assert len(fusion["views"]) == 2
+    assert fusion["all_licenses_ok"] is True
+    assert fusion["algorithm"] == "phase_correlation_metric_weighted_fusion_v1"
+    assert fusion["output_size"][0] == 600
+    fused_path = evidence_dir / fusion["fused_path"]
+    confidence_path = evidence_dir / fusion["confidence_path"]
+    assert fused_path.exists() and confidence_path.exists()
+    second_diag = fusion["views"][1]["diagnostics"]
+    # The second view moved right/down, so alignment translation is negative; scaling from
+    # 1600 px source quad to 600 px output reduces the shift magnitude.
+    assert second_diag["registration_dx_px"] < -0.3
+    assert second_diag["registration_dy_px"] < -0.1
+    assert 0.5 < second_diag["exposure_gain"] < 1.0
+    assert 0.0 < fusion["confidence_mean"] <= 1.0
+    binding = bind_fusion(
+        fusion_id=fusion["fusion_id"],
+        building_id=facade["building_id"],
+        facade_key=facade["facade_key"],
+        grade="B",
+        verification_status="reviewed",
+        confidence="high",
+        evidence_dir=evidence_dir,
+    )
+    assert binding["source_type"] == "multiview_fusion"
+    assert len(binding["source_images"]) == 2
+    report = build_coverage_report(evidence_dir=evidence_dir, web_public_data=web_dir)
+    assert report["evidence_facades"] == 1
+    assert report["fallback_facades"] == 758
+    web_manifest = json.loads((web_dir / "facade_evidence.json").read_text(encoding="utf-8"))
+    evidence = web_manifest["evidence"][0]
+    assert evidence["source_type"] == "multiview_fusion"
+    assert evidence["fusion_id"] == fusion["fusion_id"]
+    assert len(evidence["source_images"]) == 2
+    assert (web_dir / "facade_evidence" / "textures" / Path(evidence["texture"]).name).exists()
+
+
+def test_third_party_derivative_license_requires_written_authorization(tmp_path: Path) -> None:
+    evidence_dir = tmp_path / "evidence"
+    initialize_workspace(evidence_dir)
+    source = _synthetic_facade_photo(tmp_path / "third_party.png", width=1200, height=750)
+    missing = import_image(
+        source,
+        license_name="licensed_third_party_derivative",
+        author="Provider",
+        source_url="https://example.invalid/licensed",
+        attribution="Licensed provider",
+        authorization_reference=None,
+        evidence_dir=evidence_dir,
+    )
+    assert missing["license_ok"] is False
+    assert "missing_written_authorization_reference_for_third_party_derivative" in missing["issues"]
+    # Same bytes are deduplicated, so use another image for the authorized case.
+    authorized_source = _synthetic_facade_photo(tmp_path / "third_party_ok.png", width=1220, height=760)
+    authorized = import_image(
+        authorized_source,
+        license_name="licensed_third_party_derivative",
+        author="Provider",
+        source_url="https://example.invalid/licensed",
+        attribution="Licensed provider",
+        authorization_reference="contract-2027-001",
+        source_provider="manually_supplied_authorized_capture",
+        evidence_dir=evidence_dir,
+    )
+    assert authorized["license_ok"] is True
+    assert authorized["authorization_reference"] == "contract-2027-001"
+    assert authorized["source_provider"] == "manually_supplied_authorized_capture"

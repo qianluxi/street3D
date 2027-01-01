@@ -143,6 +143,8 @@ def bind_facade(
         "author": image.get("author"),
         "source_url": image.get("source_url"),
         "attribution": image.get("attribution"),
+        "authorization_reference": image.get("authorization_reference"),
+        "source_provider": image.get("source_provider"),
         "captured_at": image.get("captured_at"),
         "camera": image.get("camera") or {},
         "validation": validation,
@@ -378,6 +380,11 @@ def build_coverage_report(
                 "author": binding.get("author"),
                 "source_url": binding.get("source_url"),
                 "attribution": binding.get("attribution"),
+                "authorization_reference": binding.get("authorization_reference"),
+                "source_provider": binding.get("source_provider"),
+                "source_type": binding.get("source_type", "single_rectified_image"),
+                "fusion_id": binding.get("fusion_id"),
+                "source_images": binding.get("source_images", [binding["source_image_id"]]),
                 "captured_at": binding.get("captured_at"),
                 "source_image_id": binding["source_image_id"],
                 "rectification_id": binding["rectification_id"],
@@ -465,6 +472,8 @@ def main(argv: list[str] | None = None) -> int:
     import_parser.add_argument("--author")
     import_parser.add_argument("--source-url")
     import_parser.add_argument("--attribution")
+    import_parser.add_argument("--authorization-reference")
+    import_parser.add_argument("--source-provider", default="local_capture")
     import_parser.add_argument("--captured-at")
     import_parser.add_argument("--heading", type=float)
     import_parser.add_argument("--pitch", type=float)
@@ -491,6 +500,26 @@ def main(argv: list[str] | None = None) -> int:
     bind_parser.add_argument("--confidence", default="high", choices=["high", "medium", "low"])
     bind_parser.add_argument("--camera-error-m", type=float)
     bind_parser.add_argument("--note")
+    fuse_parser = sub.add_parser("fuse-views")
+    fuse_parser.add_argument("--building-id", required=True)
+    fuse_parser.add_argument("--facade-key", required=True)
+    fuse_parser.add_argument(
+        "--view",
+        action="append",
+        required=True,
+        help="image_id:rectification_id[:user_weight], repeat for at least two rectified views",
+    )
+    fuse_parser.add_argument("--output-width", type=int)
+    fuse_parser.add_argument("--reference-image-id")
+    bind_fusion_parser = sub.add_parser("bind-fusion")
+    bind_fusion_parser.add_argument("--fusion-id", required=True)
+    bind_fusion_parser.add_argument("--building-id", required=True)
+    bind_fusion_parser.add_argument("--facade-key", required=True)
+    bind_fusion_parser.add_argument("--grade", default="B", choices=["A", "B", "C"])
+    bind_fusion_parser.add_argument("--verification-status", default="reviewed", choices=sorted(VERIFICATION_ALLOWED))
+    bind_fusion_parser.add_argument("--confidence", default="high", choices=["high", "medium", "low"])
+    bind_fusion_parser.add_argument("--camera-error-m", type=float)
+    bind_fusion_parser.add_argument("--note")
     sub.add_parser("export")
     sub.add_parser("status")
     args = parser.parse_args(argv)
@@ -523,6 +552,8 @@ def main(argv: list[str] | None = None) -> int:
             author=args.author,
             source_url=args.source_url,
             attribution=args.attribution,
+            authorization_reference=args.authorization_reference,
+            source_provider=args.source_provider,
             captured_at=args.captured_at,
             camera_heading_deg=args.heading,
             camera_pitch_deg=args.pitch,
@@ -571,6 +602,42 @@ def main(argv: list[str] | None = None) -> int:
             facade_key=args.facade_key,
             grade=args.grade,
             evidence_method=args.method,
+            verification_status=args.verification_status,
+            confidence=args.confidence,
+            camera_error_m=args.camera_error_m,
+            note=args.note,
+        )
+        build_coverage_report()
+        print(json.dumps(binding, ensure_ascii=False, indent=2))
+    elif args.command == "fuse-views":
+        from .facade_multiview import fuse_facade_views
+        parsed_views: list[dict[str, Any]] = []
+        for text in args.view:
+            parts = text.split(":")
+            if len(parts) not in {2, 3}:
+                raise ValueError(f"invalid --view value: {text}")
+            parsed_views.append(
+                {
+                    "image_id": parts[0],
+                    "rectification_id": parts[1],
+                    "weight": float(parts[2]) if len(parts) == 3 and parts[2] else 1.0,
+                }
+            )
+        fusion = fuse_facade_views(
+            args.building_id,
+            args.facade_key,
+            parsed_views,
+            output_width=args.output_width,
+            reference_image_id=args.reference_image_id,
+        )
+        print(json.dumps(fusion, ensure_ascii=False, indent=2))
+    elif args.command == "bind-fusion":
+        from .facade_multiview import bind_fusion
+        binding = bind_fusion(
+            fusion_id=args.fusion_id,
+            building_id=args.building_id,
+            facade_key=args.facade_key,
+            grade=args.grade,
             verification_status=args.verification_status,
             confidence=args.confidence,
             camera_error_m=args.camera_error_m,
