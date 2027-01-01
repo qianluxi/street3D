@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { FacadeSegment } from "./FacadeOrientationAnalyzer";
+import type { FacadeEvidenceAlignment } from "./FacadeTextureProjector";
 
 export type FacadeEvidenceGrade = "A" | "B" | "C";
 
@@ -36,6 +37,7 @@ export type FacadeEvidenceRecord = {
   outward_north: number;
   tangent_east: number;
   tangent_north: number;
+  alignment?: FacadeEvidenceAlignment | null;
 };
 
 export type FacadeEvidenceManifest = {
@@ -113,6 +115,34 @@ export function emptyFacadeEvidenceState(status: FacadeEvidenceState["status"] =
   return { status, manifest: emptyManifest(), loaded: [] };
 }
 
+export type LocalAlignmentOverride = {
+  building_id: string;
+  facade_key: string;
+  part_index?: number;
+  alignment?: FacadeEvidenceAlignment;
+};
+
+export function applyLocalAlignmentOverrides(
+  document: FacadeEvidenceManifest,
+  overrides: Record<string, LocalAlignmentOverride> | null | undefined,
+): FacadeEvidenceManifest {
+  if (!overrides) return document;
+  return {
+    ...document,
+    evidence: (document.evidence ?? []).map((record) => {
+      const override = overrides[record.binding_id];
+      if (!override || !override.building_id || !override.facade_key) return record;
+      return {
+        ...record,
+        building_id: override.building_id,
+        facade_key: override.facade_key,
+        part_index: Number.isInteger(override.part_index) ? Number(override.part_index) : record.part_index,
+        alignment: override.alignment ?? record.alignment,
+      };
+    }),
+  };
+}
+
 function createEvidenceMaterial(
   texture: THREE.Texture,
   anisotropy: number,
@@ -178,7 +208,22 @@ export async function loadFacadeEvidence(
     const response = await fetch(url, { cache: "no-store" });
     if (!response.ok) return emptyFacadeEvidenceState("missing");
     const document = (await response.json()) as FacadeEvidenceManifest;
-    return await loadFacadeEvidenceDocument(document, anisotropy);
+    let overridden = document;
+    try {
+      const local = await fetch("/__wensan_local_alignments", { cache: "no-store" });
+      if (local.ok) {
+        const payload = (await local.json()) as {
+          alignments?: Record<string, { building_id?: string; facade_key?: string; part_index?: number; alignment?: FacadeEvidenceAlignment }>;
+        };
+        overridden = applyLocalAlignmentOverrides(
+          document,
+          payload.alignments as Record<string, LocalAlignmentOverride> | undefined,
+        );
+      }
+    } catch {
+      // Static production hosting has no local alignment endpoint; manifest remains authoritative.
+    }
+    return await loadFacadeEvidenceDocument(overridden, anisotropy);
   } catch (error) {
     const state = emptyFacadeEvidenceState("error");
     state.error = String(error);

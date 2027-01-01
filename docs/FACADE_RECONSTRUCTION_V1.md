@@ -192,7 +192,39 @@ CLI 示例（`--view` 格式 `image_id:rectification_id[:user_weight]`，至少�
 .\.venv\Scripts\python.exe -m pipeline.facade_evidence export
 ```
 
-## 9. 验收体系
+## 9. 本机立面对位机制（位置纠偏）
+
+本地测试时，近似身份绑定会出现“纹理加载成功但贴在错误建筑/立面，或上下左右/裁剪不对”。
+为此增加独立的本机对位工具 `/align.html`（开发服务器如 `run_web.bat` 可访问）：
+
+- 选择一张证据纹理；
+- 选择真实目标建筑（105 栋列表）与目标立面（front/rear/side_N 及长度、高度、朝向）；
+- 实时预览并调整：
+  - `flip_u` / `flip_v` 水平、垂直翻转；
+  - `photo_rotation_deg` 贴图 UV 旋转（带照片宽高比修正）；
+  - `photo_scale_u/v`、`photo_offset_u/v` 缩放与偏移；
+  - `wall_trim_u0/u1/v0/v1` 贴图在墙面上的覆盖范围/裁剪；
+  - `outward_offset_m` 预览面板向街道外移，避开墙面/构件遮挡；
+- 对位结果按证据 `binding_id` 保存到 `data/facade_evidence/local_alignments.json`（Git 忽略）；
+- 查看器启动时读取 `/__wensan_local_alignments` 覆盖，保存后刷新普通本地查看器仍生效；
+- 对位预览期间临时隐藏已加载证据批次和程序化细节，避免旧近似贴图/窗格干扰观察；清除后完整恢复；
+- 该机制只用于本机位置纠偏，不改变原始照片、许可、GeoJSON、高度或生产证据身份；正式发布前仍须把确认后的目标建筑/立面与对齐参数回写到证据清单并走许可/审核门禁。
+
+查看器新增 API：
+
+- `listFacadesForBuilding(buildingId)`：返回建筑各立面 key、角色、尺寸、朝向；
+- `setLocalAlignmentPreview({texture_url, building_id, part_index, facade_key, alignment, photo_aspect})`：创建/替换真实比例预览面板并返回中心与法线，供相机适配；
+- `clearLocalAlignmentPreview()`：清理预览并恢复原渲染。
+
+本地测试入口 `web/local-facade-test.html` 顶部新增“打开立面对位工具”，会以当前查看照片编号打开：
+
+```text
+http://127.0.0.1:5425/align.html?viewer=/local-facade-view.html&item=6
+```
+
+保存接口为 `POST /__wensan_local_alignment`，读取接口为 `GET /__wensan_local_alignments`；仅监听本地 Vite 服务，原子写入、串行化更新，非法 JSON/字段返回明确错误，不破坏原文件。
+
+## 10. 验收体系
 
 每个绑定立面至少保存/检查：
 
@@ -209,7 +241,7 @@ CLI 示例（`--view` 格式 `image_id:rectification_id[:user_weight]`，至少�
 - 浏览器：空证据时保持 0/759 与 759 回退；内存 DataURL 测试验证 reviewed B 级可加载、非白名单许可被拒、front 精确匹配、错误建筑被拒、纹理材质创建；投影面板 2 三角形绕序与 0..1 UV 检查。
 - 现有 18+ 项 P1 / 前端 / API / 性能回归继续保留。
 
-## 10. 阶段与后续
+## 11. 阶段与后续
 
 - **Phase 1（本轮完成）**：证据清单、覆盖率调查、许可记录、照片导入、质量检测、四点透视校正、蒙版、绑定、Web 清单导出、Web 回退/优先切换、自动化测试。
 - **Phase 2（等待授权确认与人工标注）**：已导入 11 张候选截图并通过基础质量检查，但尚未确认作者/来源/许可引用、对应建筑与立面四角；只有补齐授权与人工标注后才能校正、融合并进入 Web 映射。当前没有把待授权候选冒充成实景证据。

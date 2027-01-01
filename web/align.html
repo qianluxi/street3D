@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>Wensan3D · 实景立面对位工具（本机）</title>
+  <style>
+    :root { font-family: "Microsoft YaHei", system-ui, sans-serif; color: #20312c; background: #e8eee9; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    #app { position: fixed; inset: 0; display: grid; grid-template-columns: 390px 1fr; }
+    #panel { overflow: auto; padding: 12px 14px 18px; background: #f6f4ec; border-right: 1px solid #aab9b1; z-index: 5; }
+    h1 { font-size: 17px; margin: 0 0 6px; }
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 3px; background: #f3dfb6; color: #6b4617; font-size: 11px; }
+    .hint { font-size: 11px; line-height: 1.5; color: #64716b; margin: 7px 0 10px; }
+    label.field { display: grid; grid-template-columns: 122px 1fr 54px; align-items: center; gap: 6px; margin: 6px 0; font-size: 12px; }
+    label.field.wide { grid-template-columns: 122px 1fr; }
+    label.field select, label.field input[type="number"] { width: 100%; min-width: 0; padding: 4px 5px; border: 1px solid #a7b4ae; border-radius: 4px; background: #fffdf7; font: inherit; }
+    label.field input[type="range"] { width: 100%; accent-color: #2e5d50; }
+    output { text-align: right; font-family: ui-monospace, monospace; font-size: 11px; color: #315f54; }
+    .checks { display: flex; gap: 18px; margin: 8px 0; font-size: 12px; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 7px; margin: 11px 0 8px; }
+    button { border: 1px solid #95a59d; border-radius: 4px; padding: 7px 10px; background: #fffdf8; color: #20372f; cursor: pointer; font-size: 12px; }
+    button:hover { background: #e6efe9; }
+    button.primary { background: #2e5d50; color: #fff; border-color: #2e5d50; }
+    #status { min-height: 36px; padding: 7px 9px; border-left: 3px solid #7b9e94; background: #eaf1ec; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+    #meta { margin-top: 8px; padding: 7px 9px; border: 1px solid #d1dad5; background: #fffdf7; font-size: 11px; line-height: 1.5; white-space: pre-wrap; }
+    iframe { width: 100%; height: 100%; border: 0; background: #dce7e5; }
+    fieldset { border: 1px solid #c8d2cd; border-radius: 5px; padding: 7px 9px 4px; margin: 9px 0; }
+    legend { font-size: 11px; font-weight: 700; color: #486057; padding: 0 4px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <aside id="panel">
+      <h1>实景立面对位工具</h1>
+      <span class="badge">仅本机预览 · 不改原始照片/GeoJSON</span>
+      <div class="hint">先把照片对到正确的建筑立面，再微调贴图翻转、旋转、缩放、偏移、裁剪与向外偏移。保存值写入本地 <code>local_alignments.json</code>，不会修改许可或权威数据。</div>
+      <label class="field wide"><span>证据 / 照片</span><select id="item-select"></select></label>
+      <label class="field wide"><span>目标建筑</span><select id="building-select"></select></label>
+      <label class="field wide"><span>目标立面</span><select id="facade-select"></select></label>
+      <div class="checks">
+        <label><input id="flip-u" type="checkbox" /> 水平翻转 U</label>
+        <label><input id="flip-v" type="checkbox" /> 垂直翻转 V</label>
+      </div>
+      <fieldset>
+        <legend>贴图 UV 微调</legend>
+        <label class="field"><span>旋转 °</span><input id="rotation" type="range" min="-180" max="180" step="1" value="0" /><output id="rotation-o">0</output></label>
+        <label class="field"><span>水平缩放 U</span><input id="scale-u" type="range" min="0.2" max="3" step="0.01" value="1" /><output id="scale-u-o">1.00</output></label>
+        <label class="field"><span>垂直缩放 V</span><input id="scale-v" type="range" min="0.2" max="3" step="0.01" value="1" /><output id="scale-v-o">1.00</output></label>
+        <label class="field"><span>水平偏移 U</span><input id="offset-u" type="range" min="-1" max="1" step="0.005" value="0" /><output id="offset-u-o">0.000</output></label>
+        <label class="field"><span>垂直偏移 V</span><input id="offset-v" type="range" min="-1" max="1" step="0.005" value="0" /><output id="offset-v-o">0.000</output></label>
+      </fieldset>
+      <fieldset>
+        <legend>墙面覆盖范围（裁剪）</legend>
+        <label class="field"><span>左边界 U0</span><input id="trim-u0" type="range" min="0" max="0.95" step="0.005" value="0" /><output id="trim-u0-o">0.000</output></label>
+        <label class="field"><span>右边界 U1</span><input id="trim-u1" type="range" min="0.05" max="1" step="0.005" value="1" /><output id="trim-u1-o">1.000</output></label>
+        <label class="field"><span>下边界 V0</span><input id="trim-v0" type="range" min="0" max="0.95" step="0.005" value="0" /><output id="trim-v0-o">0.000</output></label>
+        <label class="field"><span>上边界 V1</span><input id="trim-v1" type="range" min="0.05" max="1" step="0.005" value="1" /><output id="trim-v1-o">1.000</output></label>
+        <label class="field"><span>向街道外移 m</span><input id="outward" type="range" min="-0.05" max="0.8" step="0.01" value="0.03" /><output id="outward-o">0.03</output></label>
+      </fieldset>
+      <div class="buttons">
+        <button id="focus" class="primary">适配相机</button>
+        <button id="save">保存对位</button>
+        <button id="reset">重置微调</button>
+        <button id="reload">读取已保存</button>
+      </div>
+      <div id="status">正在加载证据清单…</div>
+      <div id="meta"></div>
+    </aside>
+    <iframe id="viewer" title="Wensan3D alignment viewer"></iframe>
+  </div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const viewerUrl = params.get("viewer") || "/";
+    const viewer = document.getElementById("viewer");
+    viewer.src = viewerUrl + (viewerUrl.includes("?") ? "&" : "?") + "testToken=align";
+    const itemSelect = document.getElementById("item-select");
+    const buildingSelect = document.getElementById("building-select");
+    const facadeSelect = document.getElementById("facade-select");
+    const statusEl = document.getElementById("status");
+    const metaEl = document.getElementById("meta");
+    let manifest = null;
+    let sceneData = null;
+    let savedAlignments = {};
+    let items = [];
+    let currentInfo = null;
+    let applyScheduled = false;
+
+    const numericIds = ["rotation", "scale-u", "scale-v", "offset-u", "offset-v", "trim-u0", "trim-u1", "trim-v0", "trim-v1", "outward"];
+    const outputMap = { rotation: "rotation-o", "scale-u": "scale-u-o", "scale-v": "scale-v-o", "offset-u": "offset-u-o", "offset-v": "offset-v-o", "trim-u0": "trim-u0-o", "trim-u1": "trim-u1-o", "trim-v0": "trim-v0-o", "trim-v1": "trim-v1-o", outward: "outward-o" };
+    const defaults = { flip_u: false, flip_v: false, photo_rotation_deg: 0, photo_scale_u: 1, photo_scale_v: 1, photo_offset_u: 0, photo_offset_v: 0, wall_trim_u0: 0, wall_trim_u1: 1, wall_trim_v0: 0, wall_trim_v1: 1, outward_offset_m: 0.03 };
+
+    function formatValue(id, value) {
+      if (id === "rotation") return String(Math.round(value));
+      if (id === "outward") return value.toFixed(2);
+      if (id.startsWith("offset") || id.startsWith("trim")) return value.toFixed(3);
+      return value.toFixed(2);
+    }
+    function syncOutputs() {
+      for (const id of numericIds) document.getElementById(outputMap[id]).textContent = formatValue(id, Number(document.getElementById(id).value));
+    }
+    function setControls(alignment) {
+      const a = { ...defaults, ...(alignment || {}) };
+      document.getElementById("flip-u").checked = Boolean(a.flip_u);
+      document.getElementById("flip-v").checked = Boolean(a.flip_v);
+      document.getElementById("rotation").value = a.photo_rotation_deg;
+      document.getElementById("scale-u").value = a.photo_scale_u;
+      document.getElementById("scale-v").value = a.photo_scale_v;
+      document.getElementById("offset-u").value = a.photo_offset_u;
+      document.getElementById("offset-v").value = a.photo_offset_v;
+      document.getElementById("trim-u0").value = a.wall_trim_u0;
+      document.getElementById("trim-u1").value = a.wall_trim_u1;
+      document.getElementById("trim-v0").value = a.wall_trim_v0;
+      document.getElementById("trim-v1").value = a.wall_trim_v1;
+      document.getElementById("outward").value = a.outward_offset_m;
+      syncOutputs();
+    }
+    function readAlignment() {
+      return {
+        flip_u: document.getElementById("flip-u").checked,
+        flip_v: document.getElementById("flip-v").checked,
+        photo_rotation_deg: Number(document.getElementById("rotation").value),
+        photo_scale_u: Number(document.getElementById("scale-u").value),
+        photo_scale_v: Number(document.getElementById("scale-v").value),
+        photo_offset_u: Number(document.getElementById("offset-u").value),
+        photo_offset_v: Number(document.getElementById("offset-v").value),
+        wall_trim_u0: Number(document.getElementById("trim-u0").value),
+        wall_trim_u1: Number(document.getElementById("trim-u1").value),
+        wall_trim_v0: Number(document.getElementById("trim-v0").value),
+        wall_trim_v1: Number(document.getElementById("trim-v1").value),
+        outward_offset_m: Number(document.getElementById("outward").value),
+      };
+    }
+    function viewerWindow() {
+      try {
+        const w = viewer.contentWindow;
+        return w && w.__wensan3d && w.__wensan3d.buildingCount > 0 ? w : null;
+      } catch { return null; }
+    }
+    async function waitForViewer() {
+      for (let i = 0; i < 240; i++) {
+        const w = viewerWindow();
+        if (w) return w;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      throw new Error("viewer iframe did not become ready");
+    }
+    function selectedItem() { return items[Number(itemSelect.value)]; }
+    function focusCamera(info) {
+      if (!info || !info.ok) return;
+      const w = viewerWindow();
+      if (!w) return;
+      const distance = Math.max(11, info.height_m * 1.75, info.length_m * 1.12);
+      const camEast = info.center_east + info.outward_east * distance;
+      const camNorth = info.center_north + info.outward_north * distance;
+      w.__wensan3d.camera.position.set(camEast, Math.max(2.5, info.height_m * 0.56), -camNorth);
+      w.__wensan3d.controls.target.set(info.center_east, info.height_m * 0.5, -info.center_north);
+      w.__wensan3d.camera.near = 0.08;
+      w.__wensan3d.camera.far = 7000;
+      w.__wensan3d.camera.updateProjectionMatrix();
+      w.__wensan3d.controls.update();
+    }
+    async function applyAlignment(focus = false) {
+      const item = selectedItem();
+      const w = viewerWindow();
+      if (!item || !w) return;
+      const buildingId = buildingSelect.value;
+      const facadeKey = facadeSelect.value;
+      const alignment = readAlignment();
+      const result = await w.__wensan3d.setLocalAlignmentPreview({
+        enabled: true,
+        texture_url: item.texture,
+        building_id: buildingId,
+        part_index: Number(facadeSelect.selectedOptions[0]?.dataset.part ?? item.part_index ?? 0),
+        facade_key: facadeKey,
+        alignment,
+        photo_aspect: item.output_size ? item.output_size[0] / item.output_size[1] : 1,
+      });
+      currentInfo = result;
+      if (!result?.ok) {
+        statusEl.textContent = `对位失败：${result?.error || "unknown"}`;
+        return;
+      }
+      if (focus) focusCamera(result);
+      statusEl.textContent = `对位预览中：${buildingId} · ${facadeKey} · ${result.length_m} m × ${result.height_m} m · 朝向 ${result.orientation_deg}°`;
+    }
+    function scheduleApply() {
+      syncOutputs();
+      if (applyScheduled) return;
+      applyScheduled = true;
+      requestAnimationFrame(() => { applyScheduled = false; applyAlignment(false); });
+    }
+    function populateBuildings(selectedId) {
+      buildingSelect.innerHTML = "";
+      const buildings = (sceneData?.layers?.buildings || []).map((b) => ({ id: b.properties.feature_id, name: b.properties.name, type: b.properties.building_type }));
+      buildings.sort((a, b) => a.id.localeCompare(b.id));
+      for (const b of buildings) {
+        const option = document.createElement("option");
+        option.value = b.id;
+        option.textContent = `${b.name ? b.name + " · " : ""}${b.id} (${b.type || "?"})`;
+        buildingSelect.appendChild(option);
+      }
+      if (selectedId) buildingSelect.value = selectedId;
+    }
+    function populateFacades(buildingId, selectedKey) {
+      const w = viewerWindow();
+      facadeSelect.innerHTML = "";
+      if (!w) return;
+      const facades = w.__wensan3d.listFacadesForBuilding(buildingId);
+      for (const f of facades) {
+        const option = document.createElement("option");
+        option.value = f.facade_key;
+        option.dataset.part = String(f.part_index);
+        option.textContent = `${f.facade_key} · ${f.role} · ${f.length_m}×${f.height_m} m · ${f.orientation_deg}°`;
+        facadeSelect.appendChild(option);
+      }
+      if (selectedKey && [...facadeSelect.options].some((o) => o.value === selectedKey)) facadeSelect.value = selectedKey;
+    }
+    function populateItems() {
+      itemSelect.innerHTML = "";
+      items.forEach((item, index) => {
+        const option = document.createElement("option");
+        option.value = String(index);
+        option.textContent = `#${index + 1} ${item.local_test_label || item.binding_id} · ${item.building_id} · ${item.facade_key}`;
+        itemSelect.appendChild(option);
+      });
+    }
+    async function selectItem(index, focus = true) {
+      const item = items[index];
+      if (!item) return;
+      itemSelect.value = String(index);
+      const saved = savedAlignments[item.binding_id];
+      const buildingId = saved?.building_id || item.building_id;
+      const facadeKey = saved?.facade_key || item.facade_key;
+      populateBuildings(buildingId);
+      populateFacades(buildingId, facadeKey);
+      setControls(saved?.alignment || item.alignment || defaults);
+      metaEl.textContent =
+        `binding: ${item.binding_id}\n` +
+        `grade: ${item.grade || "?"} · license_ok: ${String(item.license_ok)} · source_type: ${item.source_type || "single"}\n` +
+        `texture: ${item.texture}\n` +
+        (saved ? `已保存对位：${saved.updated_at}` : "尚未保存本机对位（显示清单原始/默认值）");
+      await applyAlignment(focus);
+    }
+    async function boot() {
+      [manifest, sceneData, savedAlignments] = await Promise.all([
+        fetch("/data/facade_evidence.json", { cache: "no-store" }).then((r) => r.json()),
+        fetch("/data/viewer_scene.json", { cache: "no-store" }).then((r) => r.json()),
+        fetch("/__wensan_local_alignments", { cache: "no-store" }).then((r) => r.ok ? r.json() : { alignments: {} }).catch(() => ({ alignments: {} })),
+      ]);
+      savedAlignments = savedAlignments.alignments || {};
+      items = manifest.evidence || [];
+      if (!items.length) {
+        statusEl.textContent = "当前 facade_evidence.json 没有实景证据记录；本工具用于本地测试清单或已绑定真实证据。";
+        populateBuildings();
+        return;
+      }
+      populateItems();
+      const w = await waitForViewer();
+      w.__wensan3d.setRenderProfileForTest("street");
+      const requestedIndex = Number(params.get("item"));
+      const initial = Number.isInteger(requestedIndex) && requestedIndex >= 0 && requestedIndex < items.length ? requestedIndex : 0;
+      await selectItem(initial, true);
+    }
+    itemSelect.addEventListener("change", () => selectItem(Number(itemSelect.value), true));
+    buildingSelect.addEventListener("change", () => {
+      populateFacades(buildingSelect.value, "front");
+      applyAlignment(true);
+    });
+    facadeSelect.addEventListener("change", () => applyAlignment(true));
+    for (const id of numericIds) document.getElementById(id).addEventListener("input", scheduleApply);
+    document.getElementById("flip-u").addEventListener("change", scheduleApply);
+    document.getElementById("flip-v").addEventListener("change", scheduleApply);
+    document.getElementById("focus").addEventListener("click", () => applyAlignment(true));
+    document.getElementById("reset").addEventListener("click", () => { setControls(defaults); applyAlignment(true); });
+    document.getElementById("reload").addEventListener("click", () => selectItem(Number(itemSelect.value), true));
+    document.getElementById("save").addEventListener("click", async () => {
+      const item = selectedItem();
+      if (!item) return;
+      const body = {
+        binding_id: item.binding_id,
+        item_index: Number(itemSelect.value),
+        building_id: buildingSelect.value,
+        facade_key: facadeSelect.value,
+        part_index: Number(facadeSelect.selectedOptions[0]?.dataset.part ?? item.part_index ?? 0),
+        alignment: readAlignment(),
+      };
+      const response = await fetch("/__wensan_local_alignment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) { statusEl.textContent = `保存失败：${result.error || response.status}`; return; }
+      savedAlignments[item.binding_id] = result.record;
+      metaEl.textContent = `binding: ${item.binding_id}\ngrade: ${item.grade || "?"} · source_type: ${item.source_type || "single"}\n已保存：${result.record.updated_at}\n目标：${body.building_id} · ${body.facade_key}`;
+      statusEl.textContent = "对位已保存到本地 data/facade_evidence/local_alignments.json；刷新查看器后仍会应用。";
+    });
+    window.__wensanAlign = {
+      selectItem,
+      applyAlignment,
+      getState: () => ({ selectedIndex: Number(itemSelect.value), buildingId: buildingSelect.value, facadeKey: facadeSelect.value, alignment: readAlignment(), info: currentInfo, savedAlignments }),
+    };
+    boot().catch((error) => { statusEl.textContent = `初始化失败：${String(error)}`; console.error(error); });
+  </script>
+</body>
+</html>

@@ -11,6 +11,7 @@ data/facade_evidence/reconstruction/pointcloud/*
 data/facade_evidence/reconstruction/meshes/*
 data/facade_evidence/reconstruction/textures/*
 web/public/data/facade_evidence/textures/*
+data/facade_evidence/local_alignments.json
 __pycache__/
 .pytest_cache/
 *.pyc

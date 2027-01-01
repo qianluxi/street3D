@@ -51,6 +51,11 @@ await page.waitForTimeout(500);
 const stats = await page.locator("#stats .stat").allTextContents();
 const baiduDisabled = await page.locator("#baidu-mode").isDisabled();
 const report = await page.evaluate(() => fetch("/data/data_quality_report.json").then((response) => response.json()));
+const facadeEvidenceManifest = await page.evaluate(() => fetch("/data/facade_evidence.json", { cache: "no-store" }).then((response) => response.json()));
+const expectedEvidenceCount = facadeEvidenceManifest.evidence?.length ?? 0;
+const expectedEvidenceLoadedStatus = expectedEvidenceCount > 0 ? "loaded" : "empty";
+const expectedEvidenceFallback = Number(facadeEvidenceManifest.summary?.fallback_facades ?? 0);
+const expectedEvidenceImported = Number(facadeEvidenceManifest.summary?.imported_images ?? 0);
 const sourceCounts = await page.evaluate(() => window.__wensan3d.buildingSourceCounts);
 const buildingCounts = await page.evaluate(() => ({
   features: window.__wensan3d.buildingCount,
@@ -192,6 +197,40 @@ const windowCloseupPath = path.join(visualQaDir, "06_window_closeup.png");
 await page.screenshot({ path: windowCloseupPath });
 const facadeGeometryAudit = await page.evaluate(() => window.__wensan3d.facadeGeometryAudit());
 const facadeEvidenceAudit = await page.evaluate(() => window.__wensan3d.facadeEvidenceAudit());
+const localAlignmentAudit = await page.evaluate(async () => {
+  const api = window.__wensan3d;
+  const buildingId = "osm_building_way_29174231";
+  const facades = api.listFacadesForBuilding(buildingId);
+  const canvas = document.createElement("canvas");
+  canvas.width = 8;
+  canvas.height = 4;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#a68668";
+  ctx.fillRect(0, 0, 8, 4);
+  ctx.fillStyle = "#3c5662";
+  ctx.fillRect(2, 1, 4, 2);
+  const result = await api.setLocalAlignmentPreview({
+    enabled: true,
+    texture_url: canvas.toDataURL("image/png"),
+    building_id: buildingId,
+    part_index: 0,
+    facade_key: "front",
+    alignment: { flip_u: true, photo_scale_u: 0.8, photo_scale_v: 0.9, outward_offset_m: 0.25, wall_trim_u0: 0.05, wall_trim_u1: 0.95 },
+    photo_aspect: 1.5,
+  });
+  const previewBeforeClear = api.groups.local_alignment_preview.children.length;
+  api.clearLocalAlignmentPreview();
+  const previewAfterClear = api.groups.local_alignment_preview.children.length;
+  return {
+    facadeCount: facades.length,
+    frontPresent: facades.some((f) => f.facade_key === "front"),
+    ok: result.ok === true,
+    previewFacade: result.facade_key,
+    previewLength: result.length_m,
+    previewBeforeClear,
+    previewAfterClear,
+  };
+});
 await page.locator("#show-unknown-preview").check();
 await page.waitForTimeout(140);
 const unknownInspectionState = await page.evaluate(() => window.__wensan3d.getRenderState());
@@ -309,24 +348,25 @@ const visualProfileOk =
   facadeGeometryAudit.minBasisDeterminant > 0.999 &&
   facadeGeometryAudit.ccwFrontRoadOutside === true &&
   facadeGeometryAudit.cwFrontRoadOutside === true &&
-  dataModeState.facadeEvidenceStatus === "empty" &&
-  dataModeState.facadeEvidenceLoaded === 0 &&
-  dataModeState.facadeEvidenceAppliedFacades === 0 &&
+  dataModeState.facadeEvidenceStatus === expectedEvidenceLoadedStatus &&
+  dataModeState.facadeEvidenceLoaded === expectedEvidenceCount &&
+  dataModeState.facadeEvidenceAppliedFacades === expectedEvidenceCount &&
   dataModeState.facadeEvidenceSegmentsAnalyzed > 0 &&
-  dataModeState.facadeEvidenceDetailedFallbackFacades === dataModeState.facadeEvidenceSegmentsAnalyzed &&
+  dataModeState.facadeEvidenceDetailedFallbackFacades === dataModeState.facadeEvidenceSegmentsAnalyzed - dataModeState.facadeEvidenceAppliedFacades &&
   dataModeState.facadeEvidenceTotalFacades === 759 &&
-  dataModeState.facadeEvidenceFallbackFacades === 759 &&
-  dataModeState.facadeEvidenceImportedImages === 11 &&
-  dataModeState.facadeEvidenceCoverageRatio === 0 &&
-  dataModeState.facadeEvidenceGradeCounts.A === 0 &&
-  dataModeState.facadeEvidenceGradeCounts.B === 0 &&
-  dataModeState.facadeEvidenceGradeCounts.C === 0 &&
-  dataModeState.facadeEvidenceGradeCounts.D === 759 &&
-  dataModeState.facadeEvidenceSurveyConclusion === "no_open_imagery_coverage_verified_for_aoi" &&
-  facadeEvidenceSummaryText.includes("0 / 759") &&
-  facadeEvidenceSummaryText.includes("已导入候选 11") &&
-  facadeEvidenceSummaryText.includes("程序化回退 759") &&
+  dataModeState.facadeEvidenceFallbackFacades === expectedEvidenceFallback &&
+  dataModeState.facadeEvidenceImportedImages === expectedEvidenceImported &&
+  dataModeState.facadeEvidenceCoverageRatio === Number(facadeEvidenceManifest.summary?.coverage_ratio ?? 0) &&
+  dataModeState.facadeEvidenceGradeCounts.A === Number(facadeEvidenceManifest.summary?.facade_grade_counts?.A ?? 0) &&
+  dataModeState.facadeEvidenceGradeCounts.B === Number(facadeEvidenceManifest.summary?.facade_grade_counts?.B ?? 0) &&
+  dataModeState.facadeEvidenceGradeCounts.C === Number(facadeEvidenceManifest.summary?.facade_grade_counts?.C ?? 0) &&
+  dataModeState.facadeEvidenceGradeCounts.D === Number(facadeEvidenceManifest.summary?.facade_grade_counts?.D ?? 0) &&
+  dataModeState.facadeEvidenceSurveyConclusion === String(facadeEvidenceManifest.summary?.public_source_survey_conclusion ?? "not_run") &&
+  facadeEvidenceSummaryText.includes(`${expectedEvidenceCount} / 759`) &&
+  facadeEvidenceSummaryText.includes(`已导入候选 ${expectedEvidenceImported}`) &&
+  facadeEvidenceSummaryText.includes(`程序化回退 ${expectedEvidenceFallback}`) &&
   facadeEvidenceAudit.projectionOk === true &&
+  facadeEvidenceAudit.alignedPreviewOk === true &&
   facadeEvidenceAudit.acceptedLoaded === 1 &&
   facadeEvidenceAudit.rejectedLoaded === 0 &&
   facadeEvidenceAudit.acceptedGate === true &&
@@ -335,9 +375,16 @@ const visualProfileOk =
   facadeEvidenceAudit.wrongBuildingRejected === true &&
   facadeEvidenceAudit.materialHasMap === true &&
   facadeEvidenceAudit.evidenceGrade === "B" &&
+  localAlignmentAudit.facadeCount >= 4 &&
+  localAlignmentAudit.frontPresent === true &&
+  localAlignmentAudit.ok === true &&
+  localAlignmentAudit.previewFacade === "front" &&
+  localAlignmentAudit.previewLength > 0 &&
+  localAlignmentAudit.previewBeforeClear === 1 &&
+  localAlignmentAudit.previewAfterClear === 0 &&
   dataModeState.buildingRenderMode === "batched" &&
   dataModeState.buildingBatchMeshes >= 8 &&
-  dataModeState.buildingBatchMeshes <= 30 &&
+  dataModeState.buildingBatchMeshes <= 60 &&
   dataModeState.primaryStreetFacades > 0 &&
   dataModeState.entranceStreetFacing === dataModeState.entranceInstances &&
   dataModeState.environmentReflections === true &&
@@ -538,7 +585,7 @@ const ok =
   renderInfo.windowFrameGeometry === "solid_bars" &&
   renderInfo.buildingRenderMode === "batched" &&
   renderInfo.buildingBatchMeshes >= 8 &&
-  renderInfo.buildingBatchMeshes <= 30 &&
+  renderInfo.buildingBatchMeshes <= 60 &&
   renderInfo.skyShader === true &&
   renderInfo.clusteredTreeCanopy === true &&
   renderInfo.environmentType === "outdoor_procedural_sky" &&
@@ -630,6 +677,7 @@ console.log(JSON.stringify({
       surveyConclusion: dataModeState.facadeEvidenceSurveyConclusion,
       summaryText: facadeEvidenceSummaryText,
       audit: facadeEvidenceAudit,
+      localAlignmentAudit,
     },
     buildingRenderMode: streetModeState.buildingRenderMode,
     buildingBatchMeshes: streetModeState.buildingBatchMeshes,

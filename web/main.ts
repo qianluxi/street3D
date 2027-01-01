@@ -29,6 +29,7 @@ import {
 import {
   auditFacadeEvidenceProjection,
   createFacadeEvidencePanelGeometry,
+  type FacadeEvidenceAlignment,
 } from "./render/FacadeTextureProjector";
 import {
   createWindowFrameGeometry,
@@ -160,6 +161,7 @@ for (const name of [
   "aoi",
   "review_candidates",
   "visual_detail",
+  "local_alignment_preview",
 ]) {
   groups[name] = new THREE.Group();
   groups[name].name = name;
@@ -333,6 +335,9 @@ let roadDataMaterial: THREE.Material | undefined;
 let roadStreetMaterial: THREE.Material | undefined;
 let streetPostFxEnabled = true;
 let facadeEvidenceState: FacadeEvidenceState = emptyFacadeEvidenceState();
+let localAlignmentPreviewMesh: THREE.Mesh | null = null;
+let localAlignmentPreviewActive = false;
+const localAlignmentTextureCache = new Map<string, THREE.Texture>();
 const hitMeshes: THREE.Mesh[] = [];
 const unknownOutlineMaterial = new THREE.LineDashedMaterial({
   color: "#c98b2e",
@@ -795,6 +800,8 @@ function addProceduralVisualDetails(): void {
             facade.outward,
             edgeLength,
             part.height,
+            evidenceFacade.record.alignment,
+            evidenceFacade.record.output_size[0] / Math.max(1, evidenceFacade.record.output_size[1]),
           );
           buildingBatchBuilder.addGeometry(
             "street",
@@ -1470,7 +1477,11 @@ function addProceduralVisualDetails(): void {
 function updateBuildingBatchVisibility(): void {
   const unknownVisible = currentUnknownPreviewVisible();
   for (const batch of buildingBatches) {
-    batch.mesh.visible = batch.profile === renderProfile && (!batch.unknownOnly || unknownVisible);
+    const materialName = Array.isArray(batch.mesh.material) ? "" : batch.mesh.material.name;
+    const hiddenForAlignment = localAlignmentPreviewActive && materialName.startsWith("facade_evidence_");
+    batch.mesh.visible = batch.profile === renderProfile
+      && (!batch.unknownOnly || unknownVisible)
+      && !hiddenForAlignment;
   }
 }
 
@@ -1522,6 +1533,173 @@ function syncFacadeEvidenceState(state: FacadeEvidenceState): void {
   }
 }
 
+type LocalFacadeDescriptor = {
+  facade_key: string;
+  role: "front" | "rear" | "side";
+  length_m: number;
+  height_m: number;
+  orientation_deg: number;
+  outward_east: number;
+  outward_north: number;
+  part_index: number;
+  facade: FacadeSegment;
+  part: BuildingPart;
+};
+
+function facadeKeyForRole(facade: FacadeSegment, sideIndex: number): string {
+  if (facade.role === "front") return "front";
+  if (facade.role === "rear") return "rear";
+  return `side_${sideIndex + 1}`;
+}
+
+function analyzeBuildingFacadesForAlignment(buildingId: string): LocalFacadeDescriptor[] {
+  const record = buildingRecords.get(buildingId);
+  if (!record) return [];
+  const roads = collectRoadCenterlines();
+  const result: LocalFacadeDescriptor[] = [];
+  for (const part of record.parts) {
+    const outer = part.rings[0];
+    if (!outer || outer.length < 4) continue;
+    const facades = analyzeFacadeOrientations(outer, roads);
+    let sideIndex = 0;
+    for (const facade of facades) {
+      const facadeKey = facadeKeyForRole(facade, sideIndex);
+      if (facade.role === "side") sideIndex += 1;
+      const orientation = ((Math.atan2(facade.outward[0], facade.outward[1]) * 180) / Math.PI + 360) % 360;
+      result.push({
+        facade_key: facadeKey,
+        role: facade.role,
+        length_m: Math.round(facade.length * 100) / 100,
+        height_m: Math.round(part.height * 100) / 100,
+        orientation_deg: Math.round(orientation * 10) / 10,
+        outward_east: facade.outward[0],
+        outward_north: facade.outward[1],
+        part_index: part.partIndex,
+        facade,
+        part,
+      });
+    }
+  }
+  return result;
+}
+
+function clearLocalAlignmentPreview(): void {
+  if (localAlignmentPreviewMesh) {
+    groups.local_alignment_preview.remove(localAlignmentPreviewMesh);
+    localAlignmentPreviewMesh.geometry.dispose();
+    const material = localAlignmentPreviewMesh.material;
+    if (Array.isArray(material)) material.forEach((item) => item.dispose());
+    else material.dispose();
+    localAlignmentPreviewMesh = null;
+  }
+  localAlignmentPreviewActive = false;
+  updateBuildingBatchVisibility();
+  groups.visual_detail.visible = renderProfile === "street";
+  updateFacadeLod();
+}
+
+async function setLocalAlignmentPreview(config: {
+  enabled?: boolean;
+  texture_url?: string;
+  building_id?: string;
+  part_index?: number;
+  facade_key?: string;
+  alignment?: FacadeEvidenceAlignment;
+  photo_aspect?: number;
+}): Promise<Record<string, any>> {
+  if (config.enabled === false) {
+    clearLocalAlignmentPreview();
+    return { ok: true, enabled: false };
+  }
+  if (!config.texture_url || !config.building_id || !config.facade_key) {
+    return { ok: false, error: "texture_url, building_id and facade_key are required" };
+  }
+  const descriptors = analyzeBuildingFacadesForAlignment(config.building_id);
+  const requestedPart = Number.isInteger(config.part_index) ? Number(config.part_index) : 0;
+  const target = descriptors.find(
+    (item) => item.facade_key === config.facade_key && item.part_index === requestedPart,
+  ) ?? descriptors.find((item) => item.facade_key === config.facade_key);
+  if (!target) return { ok: false, error: "facade not found for building" };
+  clearLocalAlignmentPreview();
+  let texture = localAlignmentTextureCache.get(config.texture_url);
+  if (!texture) {
+    texture = await new THREE.TextureLoader().loadAsync(config.texture_url);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.flipY = true;
+    texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    texture.needsUpdate = true;
+    localAlignmentTextureCache.set(config.texture_url, texture);
+  }
+  const material = new THREE.MeshBasicMaterial({
+    name: "local_alignment_preview_material",
+    map: texture,
+    color: "#ffffff",
+    side: THREE.DoubleSide,
+    toneMapped: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -6,
+  });
+  const photoAspect = Number(config.photo_aspect) > 0
+    ? Number(config.photo_aspect)
+    : (texture.image?.width && texture.image?.height ? texture.image.width / texture.image.height : 1);
+  const geometry = createFacadeEvidencePanelGeometry(
+    target.facade.start,
+    target.facade.tangent,
+    target.facade.outward,
+    target.facade.length,
+    target.part.height,
+    config.alignment,
+    photoAspect,
+  );
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "local_alignment_preview";
+  mesh.renderOrder = 20;
+  mesh.userData.visualOnly = true;
+  mesh.userData.visualOrigin = "local_alignment_preview";
+  mesh.userData.modifiesAuthoritativeData = false;
+  groups.local_alignment_preview.add(mesh);
+  localAlignmentPreviewMesh = mesh;
+  localAlignmentPreviewActive = true;
+  if (renderProfile !== "street") setRenderProfile("street");
+  else {
+    updateBuildingBatchVisibility();
+    groups.visual_detail.visible = false;
+    updateFacadeLod();
+  }
+  const midpoint = target.facade.midpoint;
+  return {
+    ok: true,
+    enabled: true,
+    building_id: config.building_id,
+    part_index: target.part_index,
+    facade_key: target.facade_key,
+    role: target.role,
+    length_m: target.length_m,
+    height_m: target.height_m,
+    orientation_deg: target.orientation_deg,
+    center_east: midpoint[0],
+    center_north: midpoint[1],
+    outward_east: target.outward_east,
+    outward_north: target.outward_north,
+  };
+}
+
+function listFacadesForBuilding(buildingId: string): Array<Record<string, any>> {
+  return analyzeBuildingFacadesForAlignment(buildingId).map((item) => ({
+    facade_key: item.facade_key,
+    role: item.role,
+    length_m: item.length_m,
+    height_m: item.height_m,
+    orientation_deg: item.orientation_deg,
+    outward_east: item.outward_east,
+    outward_north: item.outward_north,
+    part_index: item.part_index,
+  }));
+}
+
 function updateFacadeLod(): void {
   const distance = camera.position.distanceTo(controls.target);
   const bx = Math.max(bounds.min.x - camera.position.x, 0, camera.position.x - bounds.max.x);
@@ -1567,7 +1745,7 @@ function setRenderProfile(profile: RenderProfile): void {
     if (record.outline) record.outline.visible = profile === "street" && unknownVisible;
   }
   updateBuildingBatchVisibility();
-  groups.visual_detail.visible = profile === "street";
+  groups.visual_detail.visible = profile === "street" && !localAlignmentPreviewActive;
   groups.visual_detail.userData.profile = profile;
   updateRouteVisuals();
   updateIllustrativeLandscapeVisibility();
@@ -2309,6 +2487,7 @@ async function boot(): Promise<void> {
       const wrongBuilding = findFacadeEvidence(accepted, "other_building", 0, frontFacade);
       return {
         projectionOk: projection.ok,
+        alignedPreviewOk: projection.alignedPreviewOk,
         projectionTriangles: projection.triangles,
         acceptedLoaded: accepted.loaded.length,
         rejectedLoaded: rejected.loaded.length,
@@ -2319,6 +2498,16 @@ async function boot(): Promise<void> {
         materialHasMap: Boolean(accepted.loaded[0]?.material.map),
         evidenceGrade: accepted.loaded[0]?.material.userData.evidence?.grade ?? null,
       };
+    },
+    listFacadesForBuilding(buildingId: string) {
+      return listFacadesForBuilding(buildingId);
+    },
+    setLocalAlignmentPreview(config: Parameters<typeof setLocalAlignmentPreview>[0]) {
+      return setLocalAlignmentPreview(config);
+    },
+    clearLocalAlignmentPreview() {
+      clearLocalAlignmentPreview();
+      return { ok: true };
     },
     facadeGeometryAudit() {
       return auditSyntheticFacadeOrientation();

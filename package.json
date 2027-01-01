@@ -8,7 +8,7 @@
     "dev": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
     "preview": "vite preview --config web/vite.config.ts --port 5425 --strictPort",
-    "test:review-api": "node --test tests/review-api.test.mjs",
+    "test:review-api": "node --test tests/review-api.test.mjs tests/alignment-api.test.mjs",
     "test:frontend": "node tests/frontend-runner.mjs",
     "benchmark:gpu": "node tests/performance-benchmark-runner.mjs"
   },
