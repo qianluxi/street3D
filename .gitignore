@@ -3,6 +3,13 @@
 node_modules/
 web/dist/
 data/raw/
+data/facade_evidence/images/raw/*
+data/facade_evidence/images/corrected/*
+data/facade_evidence/images/masks/*
+data/facade_evidence/reconstruction/pointcloud/*
+data/facade_evidence/reconstruction/meshes/*
+data/facade_evidence/reconstruction/textures/*
+web/public/data/facade_evidence/textures/*
 __pycache__/
 .pytest_cache/
 *.pyc

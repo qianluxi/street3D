@@ -57,6 +57,7 @@ const buildingCounts = await page.evaluate(() => ({
   meshes: window.__wensan3d.buildingMeshCount,
 }));
 const renderInfo = await page.evaluate(() => window.__wensan3d.renderInfo);
+const facadeEvidenceSummaryText = (await page.locator("#facade-evidence-summary").textContent()) ?? "";
 const treeInstanceCount = await page.evaluate(() => window.__wensan3d.treeInstanceCount);
 const cmabProperty = await page.evaluate(() => window.__wensan3d.cmabPropertyText());
 const supplementalProperty = await page.evaluate(() => window.__wensan3d.cmabPropertyText("cmab_supplement_29115"));
@@ -190,6 +191,7 @@ const nearWindowState = await page.evaluate(() => window.__wensan3d.getRenderSta
 const windowCloseupPath = path.join(visualQaDir, "06_window_closeup.png");
 await page.screenshot({ path: windowCloseupPath });
 const facadeGeometryAudit = await page.evaluate(() => window.__wensan3d.facadeGeometryAudit());
+const facadeEvidenceAudit = await page.evaluate(() => window.__wensan3d.facadeEvidenceAudit());
 await page.locator("#show-unknown-preview").check();
 await page.waitForTimeout(140);
 const unknownInspectionState = await page.evaluate(() => window.__wensan3d.getRenderState());
@@ -307,6 +309,30 @@ const visualProfileOk =
   facadeGeometryAudit.minBasisDeterminant > 0.999 &&
   facadeGeometryAudit.ccwFrontRoadOutside === true &&
   facadeGeometryAudit.cwFrontRoadOutside === true &&
+  dataModeState.facadeEvidenceStatus === "empty" &&
+  dataModeState.facadeEvidenceLoaded === 0 &&
+  dataModeState.facadeEvidenceAppliedFacades === 0 &&
+  dataModeState.facadeEvidenceSegmentsAnalyzed > 0 &&
+  dataModeState.facadeEvidenceDetailedFallbackFacades === dataModeState.facadeEvidenceSegmentsAnalyzed &&
+  dataModeState.facadeEvidenceTotalFacades === 759 &&
+  dataModeState.facadeEvidenceFallbackFacades === 759 &&
+  dataModeState.facadeEvidenceCoverageRatio === 0 &&
+  dataModeState.facadeEvidenceGradeCounts.A === 0 &&
+  dataModeState.facadeEvidenceGradeCounts.B === 0 &&
+  dataModeState.facadeEvidenceGradeCounts.C === 0 &&
+  dataModeState.facadeEvidenceGradeCounts.D === 759 &&
+  dataModeState.facadeEvidenceSurveyConclusion === "no_open_imagery_coverage_verified_for_aoi" &&
+  facadeEvidenceSummaryText.includes("0 / 759") &&
+  facadeEvidenceSummaryText.includes("程序化回退 759") &&
+  facadeEvidenceAudit.projectionOk === true &&
+  facadeEvidenceAudit.acceptedLoaded === 1 &&
+  facadeEvidenceAudit.rejectedLoaded === 0 &&
+  facadeEvidenceAudit.acceptedGate === true &&
+  facadeEvidenceAudit.rejectedGate === true &&
+  facadeEvidenceAudit.matched === true &&
+  facadeEvidenceAudit.wrongBuildingRejected === true &&
+  facadeEvidenceAudit.materialHasMap === true &&
+  facadeEvidenceAudit.evidenceGrade === "B" &&
   dataModeState.buildingRenderMode === "batched" &&
   dataModeState.buildingBatchMeshes >= 8 &&
   dataModeState.buildingBatchMeshes <= 30 &&
@@ -588,6 +614,20 @@ console.log(JSON.stringify({
     frontRoadOutsideCount: streetModeState.frontRoadOutsideCount,
     frontRoadNotOutsideCount: streetModeState.frontRoadNotOutsideCount,
     facadeGeometryAudit,
+    facadeEvidence: {
+      status: dataModeState.facadeEvidenceStatus,
+      loaded: dataModeState.facadeEvidenceLoaded,
+      appliedFacades: dataModeState.facadeEvidenceAppliedFacades,
+      segmentsAnalyzed: dataModeState.facadeEvidenceSegmentsAnalyzed,
+      detailedFallbackFacades: dataModeState.facadeEvidenceDetailedFallbackFacades,
+      totalFacades: dataModeState.facadeEvidenceTotalFacades,
+      fallbackFacades: dataModeState.facadeEvidenceFallbackFacades,
+      coverageRatio: dataModeState.facadeEvidenceCoverageRatio,
+      gradeCounts: dataModeState.facadeEvidenceGradeCounts,
+      surveyConclusion: dataModeState.facadeEvidenceSurveyConclusion,
+      summaryText: facadeEvidenceSummaryText,
+      audit: facadeEvidenceAudit,
+    },
     buildingRenderMode: streetModeState.buildingRenderMode,
     buildingBatchMeshes: streetModeState.buildingBatchMeshes,
     facadeTemplateKinds: streetModeState.facadeTemplateKinds,

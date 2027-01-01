@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "checked_at": "2027-01-01T03:33:33+00:00",
+  "aoi_bbox_wgs84": [
+    120.1011192,
+    30.2762417,
+    120.1100934,
+    30.2805553
+  ],
+  "sources": {
+    "mapillary": {
+      "status": "skipped_missing_token",
+      "required_env": "MAPILLARY_ACCESS_TOKEN",
+      "note": "No public API request was attempted; no token is stored in this repository."
+    },
+    "kartaview": {
+      "status": "skipped_missing_token",
+      "required_env": "KARTAVIEW_ACCESS_TOKEN",
+      "note": "KartaView CC-BY-SA coverage requires an authorized API token."
+    }
+  },
+  "local_imported_images": 0,
+  "verified_open_imagery_count": 0,
+  "conclusion": "no_open_imagery_coverage_verified_for_aoi",
+  "recommended_action": "Collect authorized ground-level photos of the 302.5 m sample at 3-5 m spacing; do not scrape Baidu panoramas."
+}

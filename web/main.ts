@@ -17,6 +17,20 @@ import { createIllustrativeStreetLandscape } from "./render/IllustrativeLandscap
 import { createStreetPostProcessor } from "./render/StreetPostProcessor";
 import { createLocalWetnessOverlay, createWetStreetSurfaceMaterials } from "./render/StreetSurfaceMaterials";
 import {
+  emptyFacadeEvidenceState,
+  findFacadeEvidence,
+  isFacadeEvidenceUsable,
+  loadFacadeEvidence,
+  loadFacadeEvidenceDocument,
+  type FacadeEvidenceManifest,
+  type FacadeEvidenceRecord,
+  type FacadeEvidenceState,
+} from "./render/FacadeEvidenceLoader";
+import {
+  auditFacadeEvidenceProjection,
+  createFacadeEvidencePanelGeometry,
+} from "./render/FacadeTextureProjector";
+import {
   createWindowFrameGeometry,
   createWindowFrameMaterial,
   createWindowGlassMaterial,
@@ -46,6 +60,7 @@ type BuildingPart = {
   dataMaterials: [THREE.Material, THREE.Material];
   primaryFacade?: FacadeSegment;
   trueWallOpenings: boolean;
+  partIndex: number;
 };
 type BuildingRecord = {
   featureId: string;
@@ -265,6 +280,16 @@ const renderDiagnostics = {
   fineChunkSizeM: FINE_DETAIL_CHUNK_SIZE_M,
   pickProxyMode: "footprint_extrusion_layer1",
   facadePlacementViolations: 0,
+  facadeEvidenceStatus: "empty",
+  facadeEvidenceLoaded: 0,
+  facadeEvidenceAppliedFacades: 0,
+  facadeEvidenceSegmentsAnalyzed: 0,
+  facadeEvidenceDetailedFallbackFacades: 0,
+  facadeEvidenceTotalFacades: 0,
+  facadeEvidenceFallbackFacades: 0,
+  facadeEvidenceGradeCounts: { A: 0, B: 0, C: 0, D: 0 } as Record<string, number>,
+  facadeEvidenceCoverageRatio: 0,
+  facadeEvidenceSurveyConclusion: "not_run",
   environmentType: "outdoor_procedural_sky",
   routeStyle: "data_ribbon",
   streetRouteWidthM: 0.28,
@@ -306,6 +331,7 @@ let roadSurfaceMesh: THREE.Mesh | undefined;
 let roadDataMaterial: THREE.Material | undefined;
 let roadStreetMaterial: THREE.Material | undefined;
 let streetPostFxEnabled = true;
+let facadeEvidenceState: FacadeEvidenceState = emptyFacadeEvidenceState();
 const hitMeshes: THREE.Mesh[] = [];
 const unknownOutlineMaterial = new THREE.LineDashedMaterial({
   color: "#c98b2e",
@@ -414,7 +440,7 @@ function addBuildings(features: SceneFeature[]): void {
       streetPair = { roof: streetPair.roof, wall: facadeWall };
     }
     const record: BuildingRecord = { featureId, props, parts: [] };
-    for (const rings of polygonParts(feature.geometry)) {
+    for (const [partIndex, rings] of polygonParts(feature.geometry).entries()) {
       const shape = shapeFromRings(rings);
       if (!shape) continue;
       const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, steps: 1 });
@@ -441,6 +467,7 @@ function addBuildings(features: SceneFeature[]): void {
         dataMaterials: [materialSet.roof, materialSet.wall],
         streetMaterials: [streetPair.roof, streetPair.wall],
         trueWallOpenings,
+        partIndex,
       });
       buildingBatchBuilder.addPart(
         geometry,
@@ -751,6 +778,33 @@ function addProceduralVisualDetails(): void {
         const nx = facade.outward[0];
         const ny = facade.outward[1];
         const edgeLength = facade.length;
+        renderDiagnostics.facadeEvidenceSegmentsAnalyzed += 1;
+        const evidenceFacade = findFacadeEvidence(
+          facadeEvidenceState,
+          part.featureId,
+          part.partIndex,
+          facade,
+        );
+        if (evidenceFacade) {
+          // Real rectified evidence always wins: skip procedural windows, reveals, frames,
+          // entrances, balconies, AC, string courses and stair-core overlays on this facade.
+          const evidenceGeometry = createFacadeEvidencePanelGeometry(
+            start,
+            facade.tangent,
+            facade.outward,
+            edgeLength,
+            part.height,
+          );
+          buildingBatchBuilder.addGeometry(
+            "street",
+            "wall",
+            evidenceFacade.material,
+            evidenceGeometry,
+            false,
+          );
+          renderDiagnostics.facadeEvidenceAppliedFacades += 1;
+          continue;
+        }
         if (edgeLength < 1.8) {
           if (trueOpenings) {
             addTrueFacadeWall(part, facade, edgeLength, []);
@@ -1404,6 +1458,10 @@ function addProceduralVisualDetails(): void {
   );
   renderDiagnostics.facadeTemplateKinds = Object.keys(renderDiagnostics.facadeTemplateCounts).length;
   renderDiagnostics.totalFineChunks = fineDetailChunks.length;
+  renderDiagnostics.facadeEvidenceDetailedFallbackFacades = Math.max(
+    0,
+    renderDiagnostics.facadeEvidenceSegmentsAnalyzed - renderDiagnostics.facadeEvidenceAppliedFacades,
+  );
   renderDiagnostics.unknownOutlineInstances = [...buildingRecords.values()].filter((record) => record.outline).length;
   groups.visual_detail.visible = false;
 }
@@ -1436,6 +1494,29 @@ function updateStreetPostFxState(): void {
   renderDiagnostics.postFxActive = active;
   renderDiagnostics.postFxMode = active ? "cinematic_hdr_grade" : "forward";
   renderDiagnostics.postFxPassCalls = active ? streetPostProcessor.postPassCalls : 0;
+}
+
+function syncFacadeEvidenceState(state: FacadeEvidenceState): void {
+  facadeEvidenceState = state;
+  renderDiagnostics.facadeEvidenceStatus = state.status;
+  renderDiagnostics.facadeEvidenceLoaded = state.loaded.length;
+  const summary = state.manifest?.summary;
+  if (summary) {
+    renderDiagnostics.facadeEvidenceTotalFacades = Number(summary.facades_total || 0);
+    renderDiagnostics.facadeEvidenceFallbackFacades = Number(summary.fallback_facades || 0);
+    renderDiagnostics.facadeEvidenceCoverageRatio = Number(summary.coverage_ratio || 0);
+    renderDiagnostics.facadeEvidenceGradeCounts = { ...(summary.facade_grade_counts || {}) };
+    renderDiagnostics.facadeEvidenceSurveyConclusion = String(summary.public_source_survey_conclusion || "not_run");
+  }
+  const summaryElement = document.getElementById("facade-evidence-summary");
+  if (summaryElement && summary) {
+    const grades = summary.facade_grade_counts || {};
+    summaryElement.textContent =
+      `实景立面证据：${summary.evidence_facades} / ${summary.facades_total}`
+      + `（A${grades.A ?? 0} · B${grades.B ?? 0} · C${grades.C ?? 0} · D${grades.D ?? 0}）`
+      + ` · 程序化回退 ${summary.fallback_facades}`
+      + ` · 公开影像调查：${summary.public_source_survey_conclusion || "not_run"}`;
+  }
 }
 
 function updateFacadeLod(): void {
@@ -2047,6 +2128,11 @@ function animate(): void {
 
 async function boot(): Promise<void> {
   sceneData = await fetch("/data/viewer_scene.json").then((response) => response.json());
+  const evidenceUrl = (globalThis as unknown as { __wensanFacadeEvidenceUrl?: string }).__wensanFacadeEvidenceUrl
+    || "/data/facade_evidence.json";
+  syncFacadeEvidenceState(
+    await loadFacadeEvidence(renderer.capabilities.getMaxAnisotropy(), evidenceUrl),
+  );
   addBuildings(sceneData.layers.buildings);
   addProceduralVisualDetails();
   finalizeBuildingBatches();
@@ -2141,6 +2227,95 @@ async function boot(): Promise<void> {
       camera.updateProjectionMatrix();
       controls.update();
       return focused;
+    },
+    async facadeEvidenceAudit() {
+      const projection = auditFacadeEvidenceProjection();
+      const canvas = document.createElement("canvas");
+      canvas.width = 8;
+      canvas.height = 4;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "#9a8c78";
+      context.fillRect(0, 0, 8, 4);
+      context.fillStyle = "#3f5661";
+      context.fillRect(2, 1, 4, 2);
+      const record: FacadeEvidenceRecord = {
+        binding_id: "binding_audit",
+        building_id: "audit_building",
+        facade_id: "audit_building:front",
+        facade_key: "front",
+        part_index: 0,
+        grade: "B",
+        evidence_method: "manual_rectified",
+        verification_status: "reviewed",
+        confidence: "high",
+        license: "project_owned",
+        license_ok: true,
+        source_image_id: "img_audit",
+        rectification_id: "rect_audit",
+        texture: canvas.toDataURL("image/png"),
+        texture_sha256: "audit",
+        output_size: [8, 4],
+        metric_aspect: 2,
+        occlusion_ratio: 0,
+        orientation_deg: 180,
+        outward_east: 0,
+        outward_north: -1,
+        tangent_east: 1,
+        tangent_north: 0,
+      };
+      const manifest: FacadeEvidenceManifest = {
+        schema_version: 1,
+        generated_at: new Date().toISOString(),
+        summary: {
+          buildings_total: 1,
+          facades_total: 1,
+          evidence_facades: 1,
+          fallback_facades: 0,
+          coverage_ratio: 1,
+          facade_grade_counts: { A: 0, B: 1, C: 0, D: 0 },
+          imported_images: 1,
+        },
+        evidence: [record],
+      };
+      const accepted = await loadFacadeEvidenceDocument(manifest, 1);
+      const rejectedRecord: FacadeEvidenceRecord = {
+        ...record,
+        binding_id: "binding_audit_rejected",
+        license: "all-rights-reserved",
+        license_ok: false,
+      };
+      const rejected = await loadFacadeEvidenceDocument(
+        { ...manifest, evidence: [rejectedRecord] },
+        1,
+      );
+      const frontFacade: FacadeSegment = {
+        index: 0,
+        start: [0, 0],
+        end: [10, 0],
+        length: 10,
+        midpoint: [5, 0],
+        tangent: [1, 0],
+        outward: [0, -1],
+        role: "front",
+        distanceToRoad: 4,
+        roadAlignment: 1,
+        roadOnOutwardSide: true,
+        score: 1,
+      };
+      const matched = findFacadeEvidence(accepted, "audit_building", 0, frontFacade);
+      const wrongBuilding = findFacadeEvidence(accepted, "other_building", 0, frontFacade);
+      return {
+        projectionOk: projection.ok,
+        projectionTriangles: projection.triangles,
+        acceptedLoaded: accepted.loaded.length,
+        rejectedLoaded: rejected.loaded.length,
+        acceptedGate: isFacadeEvidenceUsable(record),
+        rejectedGate: !isFacadeEvidenceUsable(rejectedRecord),
+        matched: Boolean(matched),
+        wrongBuildingRejected: wrongBuilding === null,
+        materialHasMap: Boolean(accepted.loaded[0]?.material.map),
+        evidenceGrade: accepted.loaded[0]?.material.userData.evidence?.grade ?? null,
+      };
     },
     facadeGeometryAudit() {
       return auditSyntheticFacadeOrientation();

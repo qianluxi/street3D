@@ -64,6 +64,7 @@
       .detail-unknown { border-top: 2px dashed #c98b2e; height: 2px; }
       .detail-landscape { background: #6f8f67; }
       .detail-wet { background: linear-gradient(135deg, #66777a 0 46%, #a4bdc4 48% 62%, #4e5b5e 64%); }
+      .detail-evidence { background: #c89b55; border: 1px solid #7f6236; }
       #review-panel { position: absolute; z-index: 6; top: 14px; right: 14px; width: 370px; max-height: calc(100% - 28px); overflow: auto; padding: 14px 15px; border: 1px solid #b6c2bd; border-radius: 6px; background: rgba(250, 249, 242, .97); box-shadow: 0 5px 20px rgba(24, 43, 36, .22); font-size: 12px; color: #263a33; }
       #review-panel[hidden] { display: none; }
       #review-details { white-space: pre-wrap; line-height: 1.55; padding: 9px 10px; margin: 8px 0; background: #fffdf7; border: 1px solid #d4dbd6; border-radius: 4px; }
@@ -166,6 +167,7 @@
           <div class="hint" id="quality-hint"></div>
           <label class="layer"><input id="show-unknown-preview" type="checkbox" checked /> 未知高度预览体块（数据默认开；街景默认隐藏，可勾选检查）</label>
           <label class="layer"><input id="street-postfx" type="checkbox" checked /> 街景电影感后期（HDR 调色 / 微锐化 / 暗角 / 颗粒）</label>
+          <div class="render-note" id="facade-evidence-summary">实景立面证据：正在加载…</div>
           <div class="render-note" id="render-profile-note">数据模式：按高度证据着色，不显示程序化窗格、阳台或屋顶设备。</div>
           <div class="detail-legend" aria-label="街景模式程序化细节图例">
             <span><i class="detail-swatch detail-window"></i>装饰窗格</span>
@@ -173,6 +175,7 @@
             <span><i class="detail-swatch detail-unknown"></i>未知高度虚线边界</span>
             <span><i class="detail-swatch detail-landscape"></i>示意行道树 / 绿化（非实测）</span>
             <span><i class="detail-swatch detail-wet"></i>雨后地面水洼（程序化材质）</span>
+            <span><i class="detail-swatch detail-evidence"></i>实景校正纹理（A/B/C，优先于程序化构件）</span>
           </div>
           <div class="hint" id="render-metrics">性能指标：等待渲染…</div>
         </section>

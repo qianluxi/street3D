@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "generated_at": "2027-01-01T03:33:33+00:00",
+  "aoi_version_id": "aoi-8df339c35249",
+  "buildings_total": 105,
+  "facades_total": 759,
+  "evidence_facades": 0,
+  "fallback_facades": 759,
+  "coverage_ratio": 0.0,
+  "facade_grade_counts": {
+    "A": 0,
+    "B": 0,
+    "C": 0,
+    "D": 759
+  },
+  "grade_usage": {
+    "A": "photogrammetry_or_reviewed_real_geometry_and_texture",
+    "B": "rectified_front_photo_texture_gis_geometry",
+    "C": "authorized_public_limited_projection",
+    "D": "procedural_fallback_no_photo_evidence"
+  },
+  "imported_images": 0,
+  "validated_usable_images": 0,
+  "bindings_total": 0,
+  "excluded_bindings": [],
+  "public_source_survey": {
+    "schema_version": 1,
+    "checked_at": "2027-01-01T03:33:33+00:00",
+    "aoi_bbox_wgs84": [
+      120.1011192,
+      30.2762417,
+      120.1100934,
+      30.2805553
+    ],
+    "sources": {
+      "mapillary": {
+        "status": "skipped_missing_token",
+        "required_env": "MAPILLARY_ACCESS_TOKEN",
+        "note": "No public API request was attempted; no token is stored in this repository."
+      },
+      "kartaview": {
+        "status": "skipped_missing_token",
+        "required_env": "KARTAVIEW_ACCESS_TOKEN",
+        "note": "KartaView CC-BY-SA coverage requires an authorized API token."
+      }
+    },
+    "local_imported_images": 0,
+    "verified_open_imagery_count": 0,
+    "conclusion": "no_open_imagery_coverage_verified_for_aoi",
+    "recommended_action": "Collect authorized ground-level photos of the 302.5 m sample at 3-5 m spacing; do not scrape Baidu panoramas."
+  },
+  "recommended_next_step": "Import authorized photos for pilot facades; current imagery coverage is zero."
+}

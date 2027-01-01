@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "generated_at": "2027-01-01T03:33:33+00:00",
+  "aoi_version_id": "aoi-8df339c35249",
+  "policy": {
+    "allowed_licenses": [
+      "CC-BY-4.0",
+      "CC-BY-SA-4.0",
+      "CC0-1.0",
+      "project_owned"
+    ],
+    "grades": {
+      "A": "photogrammetry_or_reviewed_real_geometry_and_texture",
+      "B": "rectified_front_photo_texture_gis_geometry",
+      "C": "authorized_public_limited_projection",
+      "D": "procedural_fallback_no_photo_evidence"
+    },
+    "rule": "Only reviewed A/B/C evidence with passing license may replace procedural facade rendering; all other facades remain procedural fallback."
+  },
+  "summary": {
+    "buildings_total": 105,
+    "facades_total": 759,
+    "evidence_facades": 0,
+    "fallback_facades": 759,
+    "coverage_ratio": 0.0,
+    "facade_grade_counts": {
+      "A": 0,
+      "B": 0,
+      "C": 0,
+      "D": 759
+    },
+    "imported_images": 0,
+    "public_source_survey_conclusion": "no_open_imagery_coverage_verified_for_aoi"
+  },
+  "evidence": []
+}

@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "generated_at": "2027-01-01T03:33:33+00:00",
+  "limit": 5,
+  "note": "Pilot candidates only. No imagery is implied; each awaits an imported authorized photo.",
+  "candidates": [
+    {
+      "building_id": "osm_building_way_154108890",
+      "name": "5幢",
+      "building_type": "residential",
+      "height_m": 13.37,
+      "height_source": "CMAB",
+      "front_facade_id": "osm_building_way_154108890:front",
+      "front_facade_length_m": 68.65,
+      "front_orientation_deg": 179.56,
+      "selection_score": 17.0,
+      "reasons": [
+        "has_real_name",
+        "height_evidence_available",
+        "representative_residential",
+        "road_on_outward_side"
+      ],
+      "status": "awaiting_authorized_photo"
+    },
+    {
+      "building_id": "osm_building_way_154108891",
+      "name": "4幢",
+      "building_type": "residential",
+      "height_m": 14.67,
+      "height_source": "CMAB",
+      "front_facade_id": "osm_building_way_154108891:front",
+      "front_facade_length_m": 66.74,
+      "front_orientation_deg": 176.02,
+      "selection_score": 17.0,
+      "reasons": [
+        "has_real_name",
+        "height_evidence_available",
+        "representative_residential",
+        "road_on_outward_side"
+      ],
+      "status": "awaiting_authorized_photo"
+    },
+    {
+      "building_id": "osm_building_way_29174270",
+      "name": "秋月阁1幢",
+      "building_type": "apartments",
+      "height_m": 8.78,
+      "height_source": "CMAB",
+      "front_facade_id": "osm_building_way_29174270:front",
+      "front_facade_length_m": 24.77,
+      "front_orientation_deg": 67.28,
+      "selection_score": 16.096,
+      "reasons": [
+        "has_real_name",
+        "height_evidence_available",
+        "representative_residential",
+        "road_on_outward_side"
+      ],
+      "status": "awaiting_authorized_photo"
+    },
+    {
+      "building_id": "osm_building_way_29174269",
+      "name": "秋月阁2幢",
+      "building_type": "apartments",
+      "height_m": 15.9,
+      "height_source": "CMAB",
+      "front_facade_id": "osm_building_way_29174269:front",
+      "front_facade_length_m": 24.75,
+      "front_orientation_deg": 75.81,
+      "selection_score": 16.094,
+      "reasons": [
+        "has_real_name",
+        "height_evidence_available",
+        "representative_residential",
+        "road_on_outward_side"
+      ],
+      "status": "awaiting_authorized_photo"
+    },
+    {
+      "building_id": "osm_building_way_29174768",
+      "name": "20幢",
+      "building_type": "yes",
+      "height_m": 15.43,
+      "height_source": "CMAB",
+      "front_facade_id": "osm_building_way_29174768:front",
+      "front_facade_length_m": 75.77,
+      "front_orientation_deg": 358.95,
+      "selection_score": 16.0,
+      "reasons": [
+        "has_real_name",
+        "height_evidence_available",
+        "road_on_outward_side"
+      ],
+      "status": "awaiting_authorized_photo"
+    }
+  ]
+}

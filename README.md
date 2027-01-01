@@ -114,6 +114,10 @@ pnpm run test:frontend
 - **StrandedKitty/streets-gl（MIT）**：仅作为 PBR、阴影、大气层次的画质目标，不移植其 WebGL2 自定义渲染器或外部地形瓦片。**OctreeCity（MIT）**留待高度/树木数据更完整后作为独立日照、天空可视因子分析模块。`haude/osm2threejs` 为归档旧版，不采用。
 - 许可与核查记录见 [OPEN_SOURCE_REVIEW.md](docs/OPEN_SOURCE_REVIEW.md)。代码许可证不改变数据许可：OSM 仍为 ODbL，CMAB 仍为 CC BY 4.0；osm2threejs 适配器只离线调用 `from_geojson`，不额外联网抓取数据。
 
+### Facade Reconstruction V1：真实影像证据管线
+
+项目已增加独立的真实街景照片证据流水线，详见 [FACADE_RECONSTRUCTION_V1.md](docs/FACADE_RECONSTRUCTION_V1.md)：`pipeline/facade_inventory.py` 生成105栋/759个立面清单与5栋试点计划；`facade_image_import.py` 负责授权照片导入、SHA-256/EXIF 与许可/清晰度检查；`facade_rectification.py` 用 NumPy+Pillow 完成四点单应透视校正与遮挡蒙版；`facade_evidence.py` 负责覆盖调查、绑定、Web 导出。Web 端新增 `FacadeEvidenceLoader`/`FacadeTextureProjector`：通过许可与审核门禁的 A/B/C 实景纹理立面优先替换程序化立面并跳过其上所有程序化窗户/阳台/入口/空调，其余立面保持 D 级程序化回退；数据模式不受影响。当前空证据状态为 **0/759 实景、759 程序化回退**，本地授权照片 0，Mapillary/KartaView 因未配置访问令牌记录为 `skipped_missing_token`，未抓取任何百度全景或伪造照片。试点候选（5幢、4幢、秋月阁1幢、秋月阁2幢、20幢）等待授权照片后再进入真实纹理对照。
+
 ### 视觉美术 P0/P1 已实施内容
 
 按专家方案建立 `data` / `street` 双 Render Profile，共享同一几何与数据层。数据模式只按高度来源着色，不显示装饰；街景模式启用独立 `visual_detail` 图层。建筑细节按证据分为 `minimal / low_detail / generic / floors_known / full`：59栋未知高度仅显示中性简化体块和琥珀虚线边界且可关闭预览，6栋身份复核/近似轮廓为低细节，39栋CMAB高度为通用程序化窗格，1栋有记录楼层的建筑按楼层生成窗格和阳台。所有窗格/阳台/女儿墙/屋顶设备都标记 `visualOnly=true`、`procedural_street_profile`，不写回 GeoJSON 或高度属性。

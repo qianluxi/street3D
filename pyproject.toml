@@ -5,6 +5,7 @@ description = "P1 geodata collection and 3D verification for Wensan West Road"
 requires-python = ">=3.12"
 dependencies = [
   "numpy==2.5.5",
+  "pillow>=10.0",
   "geopandas>=1.0",
   "shapely>=2.0",
   "pyproj>=3.6",
