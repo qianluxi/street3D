@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "generated_at": "2027-01-01T02:59:34.612Z",
+  "revision": "02e5c7f",
+  "working_tree_dirty": false,
+  "environment": {
+    "runner": "tests/performance-benchmark-runner.mjs",
+    "browser_channel": "chrome",
+    "browser_version": "159.0.8154.113",
+    "headless": true,
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "device_scale_factor": 1,
+    "launch_args": [
+      "--enable-gpu",
+      "--ignore-gpu-blocklist",
+      "--use-angle=d3d11"
+    ],
+    "gpu": {
+      "webgl": true,
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Ti (0x00002803) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "vendor": "Google Inc. (NVIDIA)",
+      "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)"
+    },
+    "note": "Local machine benchmark only; not executed in GitHub Actions software rendering."
+  },
+  "sampling": {
+    "warmup_ms": 1500,
+    "duration_ms": 6000,
+    "metric": "requestAnimationFrame interval distribution during live Three.js rendering"
+  },
+  "results": {
+    "street_postfx_on": {
+      "label": "street / postfx on",
+      "frames": 360,
+      "elapsedMs": 6005,
+      "medianFps": 60,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.8,
+      "p99FrameMs": 16.8,
+      "drawCalls": 86,
+      "triangles": 151079,
+      "postFxActive": true,
+      "postFxMode": "cinematic_hdr_grade",
+      "lodLevel": "near"
+    },
+    "street_postfx_off": {
+      "label": "street / postfx off",
+      "frames": 356,
+      "elapsedMs": 6005,
+      "medianFps": 59.3,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.8,
+      "p99FrameMs": 32.3,
+      "drawCalls": 85,
+      "triangles": 151078,
+      "postFxActive": false,
+      "postFxMode": "forward",
+      "lodLevel": "near"
+    },
+    "facade_postfx_on": {
+      "label": "facade / postfx on",
+      "frames": 360,
+      "elapsedMs": 6005,
+      "medianFps": 60,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.8,
+      "p99FrameMs": 16.8,
+      "drawCalls": 69,
+      "triangles": 95469,
+      "postFxActive": true,
+      "postFxMode": "cinematic_hdr_grade",
+      "lodLevel": "near"
+    },
+    "facade_postfx_off": {
+      "label": "facade / postfx off",
+      "frames": 359,
+      "elapsedMs": 6005,
+      "medianFps": 59.8,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.8,
+      "p99FrameMs": 18.7,
+      "drawCalls": 68,
+      "triangles": 95468,
+      "postFxActive": false,
+      "postFxMode": "forward",
+      "lodLevel": "near"
+    }
+  },
+  "issues": []
+}

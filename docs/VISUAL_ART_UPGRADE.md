@@ -291,9 +291,9 @@ stored in `reports/performance_benchmark.json`:
 - GPU: `ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Ti ... Direct3D11)`, Chrome 159 headless with
   `--enable-gpu --ignore-gpu-blocklist --use-angle=d3d11`;
 - street view, post-FX on: 60.0 median FPS, P95 16.8 ms, P99 16.8 ms, 86 draw calls, 151,079 tris;
-- street view, post-FX off: 59.6 median FPS, P95 16.8 ms, P99 16.8 ms, 85 draw calls, 151,078 tris;
-- facade view, post-FX on: 59.8 median FPS, P95 16.8 ms, P99 24.6 ms, 69 draw calls, 95,469 tris;
-- facade view, post-FX off: 60.0 median FPS, P95 16.8 ms, P99 16.8 ms, 68 draw calls, 95,468 tris;
+- street view, post-FX off: 59.3 median FPS, P95 16.8 ms, P99 32.3 ms, 85 draw calls, 151,078 tris;
+- facade view, post-FX on: 60.0 median FPS, P95 16.8 ms, P99 16.8 ms, 69 draw calls, 95,469 tris;
+- facade view, post-FX off: 59.8 median FPS, P95 16.8 ms, P99 18.7 ms, 68 draw calls, 95,468 tris;
 - issues: 0. Post-FX adds one Draw Call and one triangle (full-screen pass) with no measurable
   median-FPS penalty on this machine at 1080p.
 
