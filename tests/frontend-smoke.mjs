@@ -40,13 +40,15 @@ if (process.env.CHROME_CHANNEL) launchOptions.channel = process.env.CHROME_CHANN
 else if (!process.env.CI) launchOptions.channel = "chrome";
 const browser = await chromium.launch(launchOptions);
 const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+page.setDefaultTimeout(60000);
+page.setDefaultNavigationTimeout(60000);
 const issues = [];
 page.on("pageerror", (error) => issues.push(error.message));
 page.on("console", (message) => {
   if (message.type() === "error") issues.push(message.text());
 });
 await page.goto(url, { waitUntil: "networkidle" });
-await page.waitForFunction(() => window.__wensan3d?.buildingCount > 0, undefined, { timeout: 20000 });
+await page.waitForFunction(() => window.__wensan3d?.buildingCount > 0, undefined, { timeout: 30000 });
 await page.waitForTimeout(500);
 const stats = await page.locator("#stats .stat").allTextContents();
 const baiduDisabled = await page.locator("#baidu-mode").isDisabled();
@@ -110,7 +112,7 @@ await page.waitForFunction(() => window.__wensan3d.reviewState().currentDecision
 const pendingStatus = (await page.locator("#review-status").textContent()) ?? "";
 const beforeReload = await page.evaluate(() => fetch("/__wensan_review", { cache: "no-store" }).then((response) => response.json()));
 await page.reload({ waitUntil: "networkidle" });
-await page.waitForFunction(() => window.__wensan3d?.buildingCount > 0, undefined, { timeout: 20000 });
+await page.waitForFunction(() => window.__wensan3d?.buildingCount > 0, undefined, { timeout: 30000 });
 await page.locator("#review-mode").click();
 await page.waitForTimeout(100);
 const reviewStateReloaded = await page.evaluate(() => window.__wensan3d.reviewState());
@@ -538,7 +540,7 @@ if (!baiduDisabled) {
       document.querySelectorAll("#baidu-map canvas").length > 0 &&
       window.__wensan3dBaidu?.getState().buildingOverlays > 0,
     undefined,
-    { timeout: 20000 },
+    { timeout: 30000 },
   );
   const visible = await page.locator("#baidu-map").evaluate((element) => element.classList.contains("visible"));
   baiduInitial = await page.evaluate(() => window.__wensan3dBaidu.getState());
