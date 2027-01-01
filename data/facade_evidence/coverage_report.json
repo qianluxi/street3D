@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2027-01-01T03:48:29+00:00",
+  "generated_at": "2027-01-01T03:57:26+00:00",
   "aoi_version_id": "aoi-8df339c35249",
   "buildings_total": 105,
   "facades_total": 759,
@@ -19,8 +19,8 @@
     "C": "authorized_public_limited_projection",
     "D": "procedural_fallback_no_photo_evidence"
   },
-  "imported_images": 0,
-  "validated_usable_images": 0,
+  "imported_images": 11,
+  "validated_usable_images": 11,
   "bindings_total": 0,
   "excluded_bindings": [],
   "public_source_survey": {

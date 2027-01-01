@@ -3,6 +3,7 @@
 node_modules/
 web/dist/
 data/raw/
+data/photo/
 data/facade_evidence/images/raw/*
 data/facade_evidence/images/corrected/*
 data/facade_evidence/images/masks/*

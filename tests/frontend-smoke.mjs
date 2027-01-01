@@ -316,6 +316,7 @@ const visualProfileOk =
   dataModeState.facadeEvidenceDetailedFallbackFacades === dataModeState.facadeEvidenceSegmentsAnalyzed &&
   dataModeState.facadeEvidenceTotalFacades === 759 &&
   dataModeState.facadeEvidenceFallbackFacades === 759 &&
+  dataModeState.facadeEvidenceImportedImages === 11 &&
   dataModeState.facadeEvidenceCoverageRatio === 0 &&
   dataModeState.facadeEvidenceGradeCounts.A === 0 &&
   dataModeState.facadeEvidenceGradeCounts.B === 0 &&
@@ -323,6 +324,7 @@ const visualProfileOk =
   dataModeState.facadeEvidenceGradeCounts.D === 759 &&
   dataModeState.facadeEvidenceSurveyConclusion === "no_open_imagery_coverage_verified_for_aoi" &&
   facadeEvidenceSummaryText.includes("0 / 759") &&
+  facadeEvidenceSummaryText.includes("已导入候选 11") &&
   facadeEvidenceSummaryText.includes("程序化回退 759") &&
   facadeEvidenceAudit.projectionOk === true &&
   facadeEvidenceAudit.acceptedLoaded === 1 &&
@@ -622,6 +624,7 @@ console.log(JSON.stringify({
       detailedFallbackFacades: dataModeState.facadeEvidenceDetailedFallbackFacades,
       totalFacades: dataModeState.facadeEvidenceTotalFacades,
       fallbackFacades: dataModeState.facadeEvidenceFallbackFacades,
+      importedImages: dataModeState.facadeEvidenceImportedImages,
       coverageRatio: dataModeState.facadeEvidenceCoverageRatio,
       gradeCounts: dataModeState.facadeEvidenceGradeCounts,
       surveyConclusion: dataModeState.facadeEvidenceSurveyConclusion,

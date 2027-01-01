@@ -287,6 +287,7 @@ const renderDiagnostics = {
   facadeEvidenceDetailedFallbackFacades: 0,
   facadeEvidenceTotalFacades: 0,
   facadeEvidenceFallbackFacades: 0,
+  facadeEvidenceImportedImages: 0,
   facadeEvidenceGradeCounts: { A: 0, B: 0, C: 0, D: 0 } as Record<string, number>,
   facadeEvidenceCoverageRatio: 0,
   facadeEvidenceSurveyConclusion: "not_run",
@@ -1504,6 +1505,7 @@ function syncFacadeEvidenceState(state: FacadeEvidenceState): void {
   if (summary) {
     renderDiagnostics.facadeEvidenceTotalFacades = Number(summary.facades_total || 0);
     renderDiagnostics.facadeEvidenceFallbackFacades = Number(summary.fallback_facades || 0);
+    renderDiagnostics.facadeEvidenceImportedImages = Number(summary.imported_images || 0);
     renderDiagnostics.facadeEvidenceCoverageRatio = Number(summary.coverage_ratio || 0);
     renderDiagnostics.facadeEvidenceGradeCounts = { ...(summary.facade_grade_counts || {}) };
     renderDiagnostics.facadeEvidenceSurveyConclusion = String(summary.public_source_survey_conclusion || "not_run");
@@ -1514,6 +1516,7 @@ function syncFacadeEvidenceState(state: FacadeEvidenceState): void {
     summaryElement.textContent =
       `实景立面证据：${summary.evidence_facades} / ${summary.facades_total}`
       + `（A${grades.A ?? 0} · B${grades.B ?? 0} · C${grades.C ?? 0} · D${grades.D ?? 0}）`
+      + ` · 已导入候选 ${summary.imported_images ?? 0}`
       + ` · 程序化回退 ${summary.fallback_facades}`
       + ` · 公开影像调查：${summary.public_source_survey_conclusion || "not_run"}`;
   }

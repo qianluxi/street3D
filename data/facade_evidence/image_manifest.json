@@ -1,5 +1,657 @@
 {
   "schema_version": 1,
-  "updated_at": "2027-01-01T03:33:11+00:00",
-  "images": []
+  "updated_at": "2027-01-01T03:57:26+00:00",
+  "images": [
+    {
+      "image_id": "img_128a24708316",
+      "original_filename": "QQ20270101-115328.png",
+      "stored_path": "images/raw/img_128a24708316.png",
+      "sha256": "128a24708316e72c3a78bb96a411d7e23d1ce09d2e0f8b119919caf17bbafac7",
+      "bytes": 2622668,
+      "format": "PNG",
+      "original_width": 2175,
+      "original_height": 920,
+      "oriented_width": 2175,
+      "oriented_height": 920,
+      "exif": {
+        "captured_at": null,
+        "gps_lat": null,
+        "gps_lon": null,
+        "gps_altitude_m": null,
+        "camera_make": null,
+        "camera_model": null,
+        "orientation": 1
+      },
+      "captured_at": null,
+      "author": null,
+      "source_url": null,
+      "attribution": null,
+      "authorization_reference": null,
+      "source_provider": "user_supplied_candidate_screenshot",
+      "license": "licensed_third_party_derivative",
+      "license_ok": false,
+      "issues": [
+        "missing_author_for_attribution_license",
+        "missing_source_url_for_open_license",
+        "missing_written_authorization_reference_for_third_party_derivative"
+      ],
+      "allowlist": [
+        "CC-BY-4.0",
+        "CC-BY-SA-4.0",
+        "CC0-1.0",
+        "licensed_third_party_derivative",
+        "project_owned"
+      ],
+      "camera": {
+        "heading_deg": null,
+        "pitch_deg": null,
+        "horizontal_fov_deg": null
+      },
+      "note": "User-provided candidate screenshot; authorization/attribution pending.",
+      "imported_at": "2027-01-01T03:57:25+00:00",
+      "validation": {
+        "status": "usable",
+        "width": 2175,
+        "height": 920,
+        "brightness_mean_0_255": 111.0,
+        "contrast_std_0_255": 70.35,
+        "sharpness_laplacian_variance": 1448.83,
+        "issues": [],
+        "checked_at": "2027-01-01T03:57:25+00:00"
+      },
+      "rectifications": []
+    },
+    {
+      "image_id": "img_3f7d4f0a03db",
+      "original_filename": "QQ20270101-115416.png",
+      "stored_path": "images/raw/img_3f7d4f0a03db.png",
+      "sha256": "3f7d4f0a03db5e7568bdae0c4fa09efdc07b1e052d21ae6da54e7afe2b6127f6",
+      "bytes": 2350377,
+      "format": "PNG",
+      "original_width": 2172,
+      "original_height": 1014,
+      "oriented_width": 2172,
+      "oriented_height": 1014,
+      "exif": {
+        "captured_at": null,
+        "gps_lat": null,
+        "gps_lon": null,
+        "gps_altitude_m": null,
+        "camera_make": null,
+        "camera_model": null,
+        "orientation": 1
+      },
+      "captured_at": null,
+      "author": null,
+      "source_url": null,
+      "attribution": null,
+      "authorization_reference": null,
+      "source_provider": "user_supplied_candidate_screenshot",
+      "license": "licensed_third_party_derivative",
+      "license_ok": false,
+      "issues": [
+        "missing_author_for_attribution_license",
+        "missing_source_url_for_open_license",
+        "missing_written_authorization_reference_for_third_party_derivative"
+      ],
+      "allowlist": [
+        "CC-BY-4.0",
+        "CC-BY-SA-4.0",
+        "CC0-1.0",
+        "licensed_third_party_derivative",
+        "project_owned"
+      ],
+      "camera": {
+        "heading_deg": null,
+        "pitch_deg": null,
+        "horizontal_fov_deg": null
+      },
+      "note": "User-provided candidate screenshot; authorization/attribution pending.",
+      "imported_at": "2027-01-01T03:57:25+00:00",
+      "validation": {
+        "status": "usable",
+        "width": 2172,
+        "height": 1014,
+        "brightness_mean_0_255": 130.74,
+        "contrast_std_0_255": 57.9,
+        "sharpness_laplacian_variance": 578.85,
+        "issues": [],
+        "checked_at": "2027-01-01T03:57:25+00:00"
+      },
+      "rectifications": []
+    },
+    {
+      "image_id": "img_7e085c3223d3",
+      "original_filename": "QQ20270101-115432.png",
+      "stored_path": "images/raw/img_7e085c3223d3.png",
+      "sha256": "7e085c3223d39393ab9bc195180c3872e82cb2e5dffe814bacdb7492d722aa76",
+      "bytes": 2065111,
+      "format": "PNG",
+      "original_width": 2266,
+      "original_height": 868,
+      "oriented_width": 2266,
+      "oriented_height": 868,
+      "exif": {
+        "captured_at": null,
+        "gps_lat": null,
+        "gps_lon": null,
+        "gps_altitude_m": null,
+        "camera_make": null,
+        "camera_model": null,
+        "orientation": 1
+      },
+      "captured_at": null,
+      "author": null,
+      "source_url": null,
+      "attribution": null,
+      "authorization_reference": null,
+      "source_provider": "user_supplied_candidate_screenshot",
+      "license": "licensed_third_party_derivative",
+      "license_ok": false,
+      "issues": [
+        "missing_author_for_attribution_license",
+        "missing_source_url_for_open_license",
+        "missing_written_authorization_reference_for_third_party_derivative"
+      ],
+      "allowlist": [
+        "CC-BY-4.0",
+        "CC-BY-SA-4.0",
+        "CC0-1.0",
+        "licensed_third_party_derivative",
+        "project_owned"
+      ],
+      "camera": {
+        "heading_deg": null,
+        "pitch_deg": null,
+        "horizontal_fov_deg": null
+      },
+      "note": "User-provided candidate screenshot; authorization/attribution pending.",
+      "imported_at": "2027-01-01T03:57:25+00:00",
+      "validation": {
+        "status": "needs_review",
+        "width": 2266,
+        "height": 868,
+        "brightness_mean_0_255": 131.24,
+        "contrast_std_0_255": 54.32,
+        "sharpness_laplacian_variance": 640.66,
+        "issues": [
+          "moderate_resolution_below_1600x900"
+        ],
+        "checked_at": "2027-01-01T03:57:25+00:00"
+      },
+      "rectifications": []
+    },
+    {
+      "image_id": "img_f970d09540b6",
+      "original_filename": "QQ20270101-115454.png",
+      "stored_path": "images/raw/img_f970d09540b6.png",
+      "sha256": "f970d09540b6618a2e18fc3615fc71652fea46ff7472fd121b09a4c830cbf262",
+      "bytes": 1961774,
+      "format": "PNG",
+      "original_width": 1970,
+      "original_height": 914,
+      "oriented_width": 1970,
+      "oriented_height": 914,
+      "exif": {
+        "captured_at": null,
+        "gps_lat": null,
+        "gps_lon": null,
+        "gps_altitude_m": null,
+        "camera_make": null,
+        "camera_model": null,
+        "orientation": 1
+      },
+      "captured_at": null,
+      "author": null,
+      "source_url": null,
+      "attribution": null,
+      "authorization_reference": null,
+      "source_provider": "user_supplied_candidate_screenshot",
+      "license": "licensed_third_party_derivative",
+      "license_ok": false,
+      "issues": [
+        "missing_author_for_attribution_license",
+        "missing_source_url_for_open_license",
+        "missing_written_authorization_reference_for_third_party_derivative"
+      ],
+      "allowlist": [
+        "CC-BY-4.0",
+        "CC-BY-SA-4.0",
+        "CC0-1.0",
+        "licensed_third_party_derivative",
+        "project_owned"
+      ],
+      "camera": {
+        "heading_deg": null,
+        "pitch_deg": null,
+        "horizontal_fov_deg": null
+      },
+      "note": "User-provided candidate screenshot; authorization/attribution pending.",
+      "imported_at": "2027-01-01T03:57:25+00:00",
+      "validation": {
+        "status": "usable",
+        "width": 1970,
+        "height": 914,
+        "brightness_mean_0_255": 108.35,
+        "contrast_std_0_255": 86.25,
+        "sharpness_laplacian_variance": 578.618,
+        "issues": [],
+        "checked_at": "2027-01-01T03:57:25+00:00"
+      },
+      "rectifications": []
+    },
+    {
+      "image_id": "img_d624d10c8301",
+      "original_filename": "QQ20270101-115504.png",
+      "stored_path": "images/raw/img_d624d10c8301.png",
+      "sha256": "d624d10c8301dbb456a4626aca407ab0e87f1445a5e677abd15fc484ec8b3bf6",
+      "bytes": 2360092,
+      "format": "PNG",
+      "original_width": 2022,
+      "original_height": 1012,
+      "oriented_width": 2022,
+      "oriented_height": 1012,
+      "exif": {
+        "captured_at": null,
+        "gps_lat": null,
+        "gps_lon": null,
+        "gps_altitude_m": null,
+        "camera_make": null,
+        "camera_model": null,
+        "orientation": 1
+      },
+      "captured_at": null,
+      "author": null,
+      "source_url": null,
+      "attribution": null,
+      "authorization_reference": null,
+      "source_provider": "user_supplied_candidate_screenshot",
+      "license": "licensed_third_party_derivative",
+      "license_ok": false,
+      "issues": [
+        "missing_author_for_attribution_license",
+        "missing_source_url_for_open_license",
+        "missing_written_authorization_reference_for_third_party_derivative"
+      ],
+      "allowlist": [
+        "CC-BY-4.0",
+        "CC-BY-SA-4.0",
+        "CC0-1.0",
+        "licensed_third_party_derivative",
+        "project_owned"
+      ],
+      "camera": {
+        "heading_deg": null,
+        "pitch_deg": null,
+        "horizontal_fov_deg": null
+      },
+      "note": "User-provided candidate screenshot; authorization/attribution pending.",
+      "imported_at": "2027-01-01T03:57:25+00:00",
+      "validation": {
+        "status": "usable",
+        "width": 2022,
+        "height": 1012,
+        "brightness_mean_0_255": 112.37,
+        "contrast_std_0_255": 76.95,
+        "sharpness_laplacian_variance": 612.577,
+        "issues": [],
+        "checked_at": "2027-01-01T03:57:25+00:00"
+      },
+      "rectifications": []
+    },
+    {
+      "image_id": "img_d3b2c41ca3f8",
+      "original_filename": "QQ20270101-115522.png",
+      "stored_path": "images/raw/img_d3b2c41ca3f8.png",
+      "sha256": "d3b2c41ca3f8736306d997c8690a3ddfa80fe519c256b3ea449f16e60107834e",
+      "bytes": 2753360,
+      "format": "PNG",
+      "original_width": 2333,
+      "original_height": 1032,
+      "oriented_width": 2333,
+      "oriented_height": 1032,
+      "exif": {
+        "captured_at": null,
+        "gps_lat": null,
+        "gps_lon": null,
+        "gps_altitude_m": null,
+        "camera_make": null,
+        "camera_model": null,
+        "orientation": 1
+      },
+      "captured_at": null,
+      "author": null,
+      "source_url": null,
+      "attribution": null,
+      "authorization_reference": null,
+      "source_provider": "user_supplied_candidate_screenshot",
+      "license": "licensed_third_party_derivative",
+      "license_ok": false,
+      "issues": [
+        "missing_author_for_attribution_license",
+        "missing_source_url_for_open_license",
+        "missing_written_authorization_reference_for_third_party_derivative"
+      ],
+      "allowlist": [
+        "CC-BY-4.0",
+        "CC-BY-SA-4.0",
+        "CC0-1.0",
+        "licensed_third_party_derivative",
+        "project_owned"
+      ],
+      "camera": {
+        "heading_deg": null,
+        "pitch_deg": null,
+        "horizontal_fov_deg": null
+      },
+      "note": "User-provided candidate screenshot; authorization/attribution pending.",
+      "imported_at": "2027-01-01T03:57:25+00:00",
+      "validation": {
+        "status": "usable",
+        "width": 2333,
+        "height": 1032,
+        "brightness_mean_0_255": 106.34,
+        "contrast_std_0_255": 77.88,
+        "sharpness_laplacian_variance": 717.474,
+        "issues": [],
+        "checked_at": "2027-01-01T03:57:25+00:00"
+      },
+      "rectifications": []
+    },
+    {
+      "image_id": "img_4e9bb4e0050a",
+      "original_filename": "QQ20270101-115535.png",
+      "stored_path": "images/raw/img_4e9bb4e0050a.png",
+      "sha256": "4e9bb4e0050ab8e11e3877a54ce066f188d55a57675420e366ad5f1e02f27b35",
+      "bytes": 2450625,
+      "format": "PNG",
+      "original_width": 2097,
+      "original_height": 1008,
+      "oriented_width": 2097,
+      "oriented_height": 1008,
+      "exif": {
+        "captured_at": null,
+        "gps_lat": null,
+        "gps_lon": null,
+        "gps_altitude_m": null,
+        "camera_make": null,
+        "camera_model": null,
+        "orientation": 1
+      },
+      "captured_at": null,
+      "author": null,
+      "source_url": null,
+      "attribution": null,
+      "authorization_reference": null,
+      "source_provider": "user_supplied_candidate_screenshot",
+      "license": "licensed_third_party_derivative",
+      "license_ok": false,
+      "issues": [
+        "missing_author_for_attribution_license",
+        "missing_source_url_for_open_license",
+        "missing_written_authorization_reference_for_third_party_derivative"
+      ],
+      "allowlist": [
+        "CC-BY-4.0",
+        "CC-BY-SA-4.0",
+        "CC0-1.0",
+        "licensed_third_party_derivative",
+        "project_owned"
+      ],
+      "camera": {
+        "heading_deg": null,
+        "pitch_deg": null,
+        "horizontal_fov_deg": null
+      },
+      "note": "User-provided candidate screenshot; authorization/attribution pending.",
+      "imported_at": "2027-01-01T03:57:25+00:00",
+      "validation": {
+        "status": "usable",
+        "width": 2097,
+        "height": 1008,
+        "brightness_mean_0_255": 118.92,
+        "contrast_std_0_255": 81.89,
+        "sharpness_laplacian_variance": 720.001,
+        "issues": [],
+        "checked_at": "2027-01-01T03:57:25+00:00"
+      },
+      "rectifications": []
+    },
+    {
+      "image_id": "img_aecb14448d39",
+      "original_filename": "QQ20270101-115559.png",
+      "stored_path": "images/raw/img_aecb14448d39.png",
+      "sha256": "aecb14448d39f3da74c70153b56005098cb28199929b3865ba8249e69bfde814",
+      "bytes": 1836362,
+      "format": "PNG",
+      "original_width": 1833,
+      "original_height": 922,
+      "oriented_width": 1833,
+      "oriented_height": 922,
+      "exif": {
+        "captured_at": null,
+        "gps_lat": null,
+        "gps_lon": null,
+        "gps_altitude_m": null,
+        "camera_make": null,
+        "camera_model": null,
+        "orientation": 1
+      },
+      "captured_at": null,
+      "author": null,
+      "source_url": null,
+      "attribution": null,
+      "authorization_reference": null,
+      "source_provider": "user_supplied_candidate_screenshot",
+      "license": "licensed_third_party_derivative",
+      "license_ok": false,
+      "issues": [
+        "missing_author_for_attribution_license",
+        "missing_source_url_for_open_license",
+        "missing_written_authorization_reference_for_third_party_derivative"
+      ],
+      "allowlist": [
+        "CC-BY-4.0",
+        "CC-BY-SA-4.0",
+        "CC0-1.0",
+        "licensed_third_party_derivative",
+        "project_owned"
+      ],
+      "camera": {
+        "heading_deg": null,
+        "pitch_deg": null,
+        "horizontal_fov_deg": null
+      },
+      "note": "User-provided candidate screenshot; authorization/attribution pending.",
+      "imported_at": "2027-01-01T03:57:25+00:00",
+      "validation": {
+        "status": "usable",
+        "width": 1833,
+        "height": 922,
+        "brightness_mean_0_255": 129.46,
+        "contrast_std_0_255": 83.83,
+        "sharpness_laplacian_variance": 529.461,
+        "issues": [],
+        "checked_at": "2027-01-01T03:57:25+00:00"
+      },
+      "rectifications": []
+    },
+    {
+      "image_id": "img_f45354d19eb7",
+      "original_filename": "QQ20270101-115609.png",
+      "stored_path": "images/raw/img_f45354d19eb7.png",
+      "sha256": "f45354d19eb77f762be8ccc927d672bfeedbaa942e3c858cbfe170304e8a8da1",
+      "bytes": 2079295,
+      "format": "PNG",
+      "original_width": 1936,
+      "original_height": 948,
+      "oriented_width": 1936,
+      "oriented_height": 948,
+      "exif": {
+        "captured_at": null,
+        "gps_lat": null,
+        "gps_lon": null,
+        "gps_altitude_m": null,
+        "camera_make": null,
+        "camera_model": null,
+        "orientation": 1
+      },
+      "captured_at": null,
+      "author": null,
+      "source_url": null,
+      "attribution": null,
+      "authorization_reference": null,
+      "source_provider": "user_supplied_candidate_screenshot",
+      "license": "licensed_third_party_derivative",
+      "license_ok": false,
+      "issues": [
+        "missing_author_for_attribution_license",
+        "missing_source_url_for_open_license",
+        "missing_written_authorization_reference_for_third_party_derivative"
+      ],
+      "allowlist": [
+        "CC-BY-4.0",
+        "CC-BY-SA-4.0",
+        "CC0-1.0",
+        "licensed_third_party_derivative",
+        "project_owned"
+      ],
+      "camera": {
+        "heading_deg": null,
+        "pitch_deg": null,
+        "horizontal_fov_deg": null
+      },
+      "note": "User-provided candidate screenshot; authorization/attribution pending.",
+      "imported_at": "2027-01-01T03:57:25+00:00",
+      "validation": {
+        "status": "usable",
+        "width": 1936,
+        "height": 948,
+        "brightness_mean_0_255": 128.24,
+        "contrast_std_0_255": 88.44,
+        "sharpness_laplacian_variance": 654.617,
+        "issues": [],
+        "checked_at": "2027-01-01T03:57:25+00:00"
+      },
+      "rectifications": []
+    },
+    {
+      "image_id": "img_84eef7582502",
+      "original_filename": "QQ20270101-115621.png",
+      "stored_path": "images/raw/img_84eef7582502.png",
+      "sha256": "84eef758250262b32c61191f37011e46dafd5a7f89a097282e581613742fa25e",
+      "bytes": 3241112,
+      "format": "PNG",
+      "original_width": 2189,
+      "original_height": 1024,
+      "oriented_width": 2189,
+      "oriented_height": 1024,
+      "exif": {
+        "captured_at": null,
+        "gps_lat": null,
+        "gps_lon": null,
+        "gps_altitude_m": null,
+        "camera_make": null,
+        "camera_model": null,
+        "orientation": 1
+      },
+      "captured_at": null,
+      "author": null,
+      "source_url": null,
+      "attribution": null,
+      "authorization_reference": null,
+      "source_provider": "user_supplied_candidate_screenshot",
+      "license": "licensed_third_party_derivative",
+      "license_ok": false,
+      "issues": [
+        "missing_author_for_attribution_license",
+        "missing_source_url_for_open_license",
+        "missing_written_authorization_reference_for_third_party_derivative"
+      ],
+      "allowlist": [
+        "CC-BY-4.0",
+        "CC-BY-SA-4.0",
+        "CC0-1.0",
+        "licensed_third_party_derivative",
+        "project_owned"
+      ],
+      "camera": {
+        "heading_deg": null,
+        "pitch_deg": null,
+        "horizontal_fov_deg": null
+      },
+      "note": "User-provided candidate screenshot; authorization/attribution pending.",
+      "imported_at": "2027-01-01T03:57:25+00:00",
+      "validation": {
+        "status": "usable",
+        "width": 2189,
+        "height": 1024,
+        "brightness_mean_0_255": 62.67,
+        "contrast_std_0_255": 60.31,
+        "sharpness_laplacian_variance": 1162.111,
+        "issues": [],
+        "checked_at": "2027-01-01T03:57:26+00:00"
+      },
+      "rectifications": []
+    },
+    {
+      "image_id": "img_b3b9c2547734",
+      "original_filename": "QQ20270101-115633.png",
+      "stored_path": "images/raw/img_b3b9c2547734.png",
+      "sha256": "b3b9c2547734d7a18c1b3c11c5b1bfb300d2582b43cb2d2e5a429cd05b162db9",
+      "bytes": 2054001,
+      "format": "PNG",
+      "original_width": 1887,
+      "original_height": 1077,
+      "oriented_width": 1887,
+      "oriented_height": 1077,
+      "exif": {
+        "captured_at": null,
+        "gps_lat": null,
+        "gps_lon": null,
+        "gps_altitude_m": null,
+        "camera_make": null,
+        "camera_model": null,
+        "orientation": 1
+      },
+      "captured_at": null,
+      "author": null,
+      "source_url": null,
+      "attribution": null,
+      "authorization_reference": null,
+      "source_provider": "user_supplied_candidate_screenshot",
+      "license": "licensed_third_party_derivative",
+      "license_ok": false,
+      "issues": [
+        "missing_author_for_attribution_license",
+        "missing_source_url_for_open_license",
+        "missing_written_authorization_reference_for_third_party_derivative"
+      ],
+      "allowlist": [
+        "CC-BY-4.0",
+        "CC-BY-SA-4.0",
+        "CC0-1.0",
+        "licensed_third_party_derivative",
+        "project_owned"
+      ],
+      "camera": {
+        "heading_deg": null,
+        "pitch_deg": null,
+        "horizontal_fov_deg": null
+      },
+      "note": "User-provided candidate screenshot; authorization/attribution pending.",
+      "imported_at": "2027-01-01T03:57:26+00:00",
+      "validation": {
+        "status": "usable",
+        "width": 1887,
+        "height": 1077,
+        "brightness_mean_0_255": 157.89,
+        "contrast_std_0_255": 80.66,
+        "sharpness_laplacian_variance": 705.107,
+        "issues": [],
+        "checked_at": "2027-01-01T03:57:26+00:00"
+      },
+      "rectifications": []
+    }
+  ]
 }

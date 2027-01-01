@@ -116,7 +116,7 @@ pnpm run test:frontend
 
 ### Facade Reconstruction V1：真实影像证据管线
 
-项目已增加独立的真实街景照片证据流水线，详见 [FACADE_RECONSTRUCTION_V1.md](docs/FACADE_RECONSTRUCTION_V1.md)：`pipeline/facade_inventory.py` 生成105栋/759个立面清单与5栋试点计划；`facade_image_import.py` 负责授权照片导入、SHA-256/EXIF 与许可/清晰度检查；`facade_rectification.py` 用 NumPy+Pillow 完成四点单应透视校正与遮挡蒙版；`facade_multiview.py` 实现多角度授权截图/照片的梯度相位相关亚像素配准、曝光归一、分辨率/角度/清晰度/中心/蒙版加权融合与置信度图；`facade_evidence.py` 负责覆盖调查、绑定、Web 导出。第三方截图仅在 `licensed_third_party_derivative` 且提供书面授权引用时可导入，代码不自动抓取或截图百度街景。Web 端新增 `FacadeEvidenceLoader`/`FacadeTextureProjector`：通过许可与审核门禁的 A/B/C 实景纹理立面优先替换程序化立面并跳过其上所有程序化窗户/阳台/入口/空调，其余立面保持 D 级程序化回退；数据模式不受影响。当前空证据状态为 **0/759 实景、759 程序化回退**，本地授权照片 0，Mapillary/KartaView 因未配置访问令牌记录为 `skipped_missing_token`，未抓取任何百度全景或伪造照片。试点候选（5幢、4幢、秋月阁1幢、秋月阁2幢、20幢）等待授权照片后再进入真实纹理对照。
+项目已增加独立的真实街景照片证据流水线，详见 [FACADE_RECONSTRUCTION_V1.md](docs/FACADE_RECONSTRUCTION_V1.md)：`pipeline/facade_inventory.py` 生成105栋/759个立面清单与5栋试点计划；`facade_image_import.py` 负责授权照片导入、SHA-256/EXIF 与许可/清晰度检查；`facade_rectification.py` 用 NumPy+Pillow 完成四点单应透视校正与遮挡蒙版；`facade_multiview.py` 实现多角度授权截图/照片的梯度相位相关亚像素配准、曝光归一、分辨率/角度/清晰度/中心/蒙版加权融合与置信度图；`facade_evidence.py` 负责覆盖调查、绑定、Web 导出。第三方截图仅在 `licensed_third_party_derivative` 且提供书面授权引用时可导入，代码不自动抓取或截图百度街景。Web 端新增 `FacadeEvidenceLoader`/`FacadeTextureProjector`：通过许可与审核门禁的 A/B/C 实景纹理立面优先替换程序化立面并跳过其上所有程序化窗户/阳台/入口/空调，其余立面保持 D 级程序化回退；数据模式不受影响。当前证据状态为 **0/759 实景、759 程序化回退**；已导入 11 张用户提供的候选截图元数据（10 usable / 1 needs_review），但因缺少署名与书面授权引用均 `license_ok=false`，尚未绑定任何立面。Mapillary/KartaView 因未配置访问令牌记录为 `skipped_missing_token`，代码未自动抓取百度全景。试点候选（5幢、4幢、秋月阁1幢、秋月阁2幢、20幢）等待授权确认与人工标注后再进入真实纹理对照。
 
 ### 视觉美术 P0/P1 已实施内容
 
