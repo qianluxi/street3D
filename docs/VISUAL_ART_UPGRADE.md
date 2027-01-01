@@ -1,4 +1,4 @@
-# Wensan3D visual art upgrade specification (Facade Engine V1.3)
+# Wensan3D visual art upgrade specification (Facade Engine V1.4)
 
 Core rule: **visual realism and data truth are managed separately**. Switching render
 profile or adding decorative geometry must never mutate GeoJSON, height evidence, building
@@ -183,6 +183,33 @@ layer checkbox, and carries `visualOnly=true`, `visualOrigin=procedural_illustra
 - Real OSM tree points still use the separate surveyed tree renderer; current AOI has zero real
   tree points. The 44 street trees above live only in the clearly marked illustrative layer.
 
+## Saltline-inspired street finish
+
+The local reference `F:\\PyProjects\\saltline` (Saltline FPS bundle) was inspected for visual
+technique only. Its useful engineering ideas were: code-generated PBR weathering masks instead
+of external assets, wet-ground roughness/normal/puddle ramps, and a final post shader doing
+tone mapping, subtle sharpening, vignette, luminance-weighted grain, dithering and edge polish.
+Wensan3D independently implements the subset that improves an urban GIS viewer; Saltline game
+logic, HUD, weapons, containers, rain particles and art assets are not copied.
+
+- `StreetPostProcessor.ts`: street-only linear-HDR pipeline. Scene renders to a HalfFloat
+  render target with `samples=4` MSAA; one full-screen pass applies exposure 1.08, ACES filmic
+  tone mapping, saturation 1.055, cool-shadow/warm-highlight grading, light unsharp
+  (`0.24`), budget four-tap highlight glow (`0.12`), vignette (`0.18`), luminance-weighted
+  animated grain (`0.0065`) and sub-LSB dithering. This replaces a multi-pass bloom stack with
+  one extra post draw call. The UI checkbox `street-postfx` toggles it live; data mode always
+  renders directly with original evidence colors.
+- `StreetSurfaceMaterials.ts`: procedural 512 px PBR atlases for wet concrete ground and
+  asphalt road. Mineral aggregate feeds base color, roughness and height; large wrapped
+  puddle blobs darken albedo, drop roughness toward smooth water and flatten the normal map,
+  so the already-generated outdoor PMREM environment reflects as puddles/damp sheen. Ground
+  repeats every ~35.7 m over the 5 km plane; road ribbons use world-metre UVs / 8 m and were
+  added in `addRibbons`. `street` uses these materials; `data` keeps the original flat ground
+  and road material.
+- `renderer.info.autoReset=false` with a manual reset per frame mirrors Saltline's stats policy,
+  so Draw Calls/Triangles include the scene pass plus the one post pass rather than reporting
+  only the last full-screen draw.
+
 ## Visual QA evidence
 
 Browser smoke test writes seven acceptance views under `reports/visual_qa/`:
@@ -208,7 +235,8 @@ copings, entrance steps, six active templates, `buildingRenderMode=batched`,
 `pickProxyMode=footprint_extrusion_layer1`, zero `facadePlacementViolations`, `drawCalls < 250`,
 all three `far` / `mid` / `near` LOD states, CW/CCW synthetic orientation equivalence,
 current-scene zero winding/handedness violations, route mesh switching, outdoor environment type,
-and illustrative-landscape isolation metadata.
+illustrative-landscape isolation metadata, street post-FX activation/toggle and street-vs-data
+surface material switching.
 
 Performance sampling now waits for uploads/compilation to settle and records five successive
 600 ms renderer windows. FPS is reported as all five samples plus their median; a single
@@ -218,13 +246,13 @@ Latest local isolated headless-Chrome sample after warm-up:
 
 - five-sample median: 60 FPS (individual samples are printed in browser-smoke JSON);
 - `data` profile overview: 18 draw calls, 8,459 triangles, 12 geometries, 4 textures;
-- `street` profile bird view (`far`, camera-to-AABB 785.1 m): 39 draw calls, 72,715 triangles,
+- `street` profile bird view (`far`, camera-to-AABB 785.1 m): 40 draw calls, 72,716 triangles,
   0/38 fine chunks active; coarse/fine facade decoration hidden while the 44 illustrative trees
-  and 10 verge segments remain visible; unknown previews hidden by default;
-- `street` profile mid view (camera-to-AABB 326.1 m): 75 draw calls, 134,330 triangles, coarse
-  facade visible and fine hidden;
-- `street` profile window close-up (`near`, 5.8 m to target): 59 draw calls, 83,598 triangles,
-  107 geometries, 28 textures, 5/38 fine chunks active.
+  and 10 verge segments remain visible; unknown previews hidden by default; one post pass active;
+- `street` profile mid view (camera-to-AABB 326.1 m): 54 draw calls, 103,776 triangles, coarse
+  facade visible and fine hidden, one post pass active;
+- `street` profile window close-up (`near`, 5.8 m to target): 60 draw calls, 83,599 triangles,
+  51 geometries, 35 textures, 5/38 fine chunks active, one post pass active.
 
 The `drawCalls < 250` target is met for all measured 302.5 m views, down from 515 before
 building batching. Street mid-view triangle count is higher than far because coarse facade
@@ -243,14 +271,14 @@ FPS samples in the viewer and CI logs.
 ## Still deferred (and not claimed complete)
 
 - Per-building screen-projected-area LOD and adaptive chunk splitting for the final full
-  route; V1.3 uses fixed 80 m spatial chunks and camera-to-bounds distance.
+  route; V1.4 uses fixed 80 m spatial chunks and camera-to-bounds distance.
 - Ground-floor entrance/storefront voids are still applied door/glazing assemblies on the
   plinth panel rather than topological openings; upper-floor window voids are true cutouts.
 - Commercial/public template visual acceptance once reliable building types exist; current
   visible validation covers residential and generic templates only.
 - P2 asphalt/sidewalk/curb textures and lane markings are separate ground-surface work.
 - P3 post-processing module, official Three.js Sky experiment and artistic night mode remain
-  separate from facade geometry.
+  separate from facade geometry; V1.4 adds only the restrained single-pass street finish.
 - Surveyed street furniture (benches, lights, signs) still requires real/licensed point data;
   the illustrative landscape layer only covers explicitly labelled trees/verges.
 - Full route and real-GPU 1080p performance acceptance remain to be repeated after the final

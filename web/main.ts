@@ -14,6 +14,8 @@ import { auditFacadeWallWinding, auditSyntheticFacadeOrientation } from "./rende
 import { createAcUnitGeometry, createAcUnitMaterial } from "./render/BuildingDetails";
 import { createOutdoorEnvironmentTexture } from "./render/OutdoorEnvironment";
 import { createIllustrativeStreetLandscape } from "./render/IllustrativeLandscape";
+import { createStreetPostProcessor } from "./render/StreetPostProcessor";
+import { createWetStreetSurfaceMaterials } from "./render/StreetSurfaceMaterials";
 import {
   createWindowFrameGeometry,
   createWindowFrameMaterial,
@@ -54,6 +56,7 @@ type BuildingRecord = {
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+renderer.info.autoReset = false;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setClearColor("#cbdadf");
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -61,6 +64,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const streetPostProcessor = createStreetPostProcessor(renderer);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog("#cbdadf", 1100, 3600);
 const camera = new THREE.PerspectiveCamera(48, 1, 0.15, 6000);
@@ -117,9 +121,11 @@ scene.environment = createOutdoorEnvironmentTexture(pmremGenerator);
 scene.environmentIntensity = 0.72;
 pmremGenerator.dispose();
 
+const groundDataMaterial = new THREE.MeshStandardMaterial({ color: "#becbc0", roughness: 0.97, metalness: 0.0 });
+const wetStreetSurfaces = createWetStreetSurfaceMaterials(renderer.capabilities.getMaxAnisotropy());
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2),
-  new THREE.MeshStandardMaterial({ color: "#becbc0", roughness: 0.97, metalness: 0.0 }),
+  groundDataMaterial,
 );
 ground.position.y = -0.05;
 ground.receiveShadow = true;
@@ -262,6 +268,11 @@ const renderDiagnostics = {
   illustrativeLandscapeVisible: false,
   illustrativeTreeInstances: 0,
   illustrativeVergeSegments: 0,
+  streetSurfaceMode: "data_flat",
+  postFxActive: false,
+  postFxMode: "forward",
+  postFxPipeline: "linear_hdr_msaa4_single_pass",
+  postFxPassCalls: 0,
   unknownPreviewPolicy: "data_default_on_street_default_off",
   environmentReflections: true,
   fps: 0,
@@ -278,6 +289,10 @@ let streetUnknownPreview = false;
 let routeDataMesh: THREE.Mesh | undefined;
 let routeStreetMesh: THREE.Mesh | undefined;
 let illustrativeLandscapeVisible = true;
+let roadSurfaceMesh: THREE.Mesh | undefined;
+let roadDataMaterial: THREE.Material | undefined;
+let roadStreetMaterial: THREE.Material | undefined;
+let streetPostFxEnabled = true;
 const hitMeshes: THREE.Mesh[] = [];
 const unknownOutlineMaterial = new THREE.LineDashedMaterial({
   color: "#c98b2e",
@@ -484,6 +499,10 @@ function addRibbons(
         const geom = new THREE.BufferGeometry();
         geom.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
         geom.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: 4 }, () => [color.r, color.g, color.b]).flat(), 3));
+        geom.setAttribute(
+          "uv",
+          new THREE.Float32BufferAttribute(pts.flatMap(([east, north]) => [east / 8, north / 8]), 2),
+        );
         geom.setIndex([0, 1, 2, 0, 2, 3]);
         geom.computeVertexNormals();
         geometries.push(geom);
@@ -1385,6 +1404,13 @@ function updateIllustrativeLandscapeVisibility(): void {
   renderDiagnostics.illustrativeLandscapeVisible = visible;
 }
 
+function updateStreetPostFxState(): void {
+  const active = renderProfile === "street" && streetPostFxEnabled;
+  renderDiagnostics.postFxActive = active;
+  renderDiagnostics.postFxMode = active ? "cinematic_hdr_grade" : "forward";
+  renderDiagnostics.postFxPassCalls = active ? streetPostProcessor.postPassCalls : 0;
+}
+
 function updateFacadeLod(): void {
   const distance = camera.position.distanceTo(controls.target);
   const bx = Math.max(bounds.min.x - camera.position.x, 0, camera.position.x - bounds.max.x);
@@ -1434,6 +1460,12 @@ function setRenderProfile(profile: RenderProfile): void {
   groups.visual_detail.userData.profile = profile;
   updateRouteVisuals();
   updateIllustrativeLandscapeVisibility();
+  ground.material = profile === "street" ? wetStreetSurfaces.ground : groundDataMaterial;
+  if (roadSurfaceMesh && roadDataMaterial && roadStreetMaterial) {
+    roadSurfaceMesh.material = profile === "street" ? roadStreetMaterial : roadDataMaterial;
+  }
+  renderDiagnostics.streetSurfaceMode = profile === "street" ? "wet_procedural_puddles" : "data_flat";
+  updateStreetPostFxState();
   renderDiagnostics.profile = profile;
   renderDiagnostics.visualDetailVisible = profile === "street";
   renderDiagnostics.unknownPreviewVisible = unknownVisible;
@@ -1758,6 +1790,11 @@ document.querySelectorAll<HTMLButtonElement>("[data-render-profile]").forEach((b
 });
 const unknownPreviewInput = document.getElementById("show-unknown-preview") as HTMLInputElement;
 unknownPreviewInput.addEventListener("change", () => setUnknownPreviewVisibility(unknownPreviewInput.checked));
+const streetPostFxInput = document.getElementById("street-postfx") as HTMLInputElement;
+streetPostFxInput.addEventListener("change", () => {
+  streetPostFxEnabled = streetPostFxInput.checked;
+  updateStreetPostFxState();
+});
 
 const baiduButton = document.getElementById("baidu-mode") as HTMLButtonElement;
 const offlineButton = document.getElementById("offline-mode") as HTMLButtonElement;
@@ -1943,6 +1980,7 @@ function resize(): void {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   renderer.setSize(width, height, false);
+  streetPostProcessor.setSize(width, height, renderer.getPixelRatio());
   camera.aspect = width / Math.max(1, height);
   camera.updateProjectionMatrix();
 }
@@ -1955,7 +1993,12 @@ function animate(): void {
   controls.update();
   updateFacadeLod();
   sky.position.copy(camera.position);
-  renderer.render(scene, camera);
+  renderer.info.reset();
+  if (renderProfile === "street" && streetPostFxEnabled) {
+    streetPostProcessor.render(scene, camera, performance.now() / 1000);
+  } else {
+    renderer.render(scene, camera);
+  }
   metricsFrames += 1;
   const now = performance.now();
   if (now - metricsWindowStart >= 600) {
@@ -1978,7 +2021,12 @@ async function boot(): Promise<void> {
   addBuildings(sceneData.layers.buildings);
   addProceduralVisualDetails();
   finalizeBuildingBatches();
-  addRibbons(sceneData.layers.roads, groups.roads, 10);
+  roadSurfaceMesh = addRibbons(sceneData.layers.roads, groups.roads, 10);
+  if (roadSurfaceMesh) {
+    roadSurfaceMesh.name = "roads_surface";
+    roadDataMaterial = roadSurfaceMesh.material as THREE.Material;
+    roadStreetMaterial = wetStreetSurfaces.road;
+  }
   addGreen(sceneData.layers.green_areas);
   addTrees(sceneData.layers.trees, sceneData.layers.tree_rows);
   routeDataMesh = addRibbons(sceneData.layers.route_centerline, groups.route_centerline, 3.8, "#bd6a4d");

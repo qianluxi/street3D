@@ -185,7 +185,7 @@ await page.waitForTimeout(400);
 const facadeFrontPath = path.join(visualQaDir, "05_street_facade_front.png");
 await page.screenshot({ path: facadeFrontPath });
 await page.locator('button[data-view="window"]').click();
-await page.waitForTimeout(400);
+await page.waitForTimeout(750);
 const nearWindowState = await page.evaluate(() => window.__wensan3d.getRenderState());
 const windowCloseupPath = path.join(visualQaDir, "06_window_closeup.png");
 await page.screenshot({ path: windowCloseupPath });
@@ -210,7 +210,7 @@ const midCameraSet = await page.evaluate(() => {
   api.controls.update();
   return true;
 });
-await page.waitForTimeout(300);
+await page.waitForTimeout(750);
 const midLodState = await page.evaluate(() => window.__wensan3d.getRenderState());
 await page.locator('button[data-view="bird"]').click();
 await page.waitForTimeout(400);
@@ -247,6 +247,12 @@ const streetModeRestoredState = await page.evaluate(() => window.__wensan3d.getR
 const hiddenUnknownStreetRestored = await page.evaluate(
   () => window.__wensan3d.groups.buildings.children.filter((mesh) => !mesh.visible).length,
 );
+await page.locator("#street-postfx").uncheck();
+await page.waitForTimeout(120);
+const postFxOffState = await page.evaluate(() => window.__wensan3d.getRenderState());
+await page.locator("#street-postfx").check();
+await page.waitForTimeout(120);
+const postFxOnState = await page.evaluate(() => window.__wensan3d.getRenderState());
 const sourceCountsAfterProfiles = await page.evaluate(() => window.__wensan3d.buildingSourceCounts);
 const dataModeImage = await readFile(dataModeBirdPath);
 const streetModeImage = await readFile(streetModeBirdPath);
@@ -304,6 +310,11 @@ const visualProfileOk =
   dataModeState.entranceStreetFacing === dataModeState.entranceInstances &&
   dataModeState.environmentReflections === true &&
   dataModeState.environmentType === "outdoor_procedural_sky" &&
+  dataModeState.postFxActive === false &&
+  dataModeState.postFxMode === "forward" &&
+  dataModeState.postFxPassCalls === 0 &&
+  dataModeState.postFxPipeline === "linear_hdr_msaa4_single_pass" &&
+  dataModeState.streetSurfaceMode === "data_flat" &&
   dataModeState.routeStyle === "data_ribbon" &&
   dataRouteVisibility.data === true &&
   dataRouteVisibility.street === false &&
@@ -324,6 +335,15 @@ const visualProfileOk =
   streetRouteVisibility.street === true &&
   streetModeState.illustrativeLandscapeVisible === true &&
   unknownInspectionState.unknownPreviewVisible === true &&
+  streetModeState.postFxActive === true &&
+  streetModeState.postFxMode === "cinematic_hdr_grade" &&
+  streetModeState.postFxPassCalls === 1 &&
+  streetModeState.streetSurfaceMode === "wet_procedural_puddles" &&
+  postFxOffState.postFxActive === false &&
+  postFxOffState.postFxMode === "forward" &&
+  postFxOffState.streetSurfaceMode === "wet_procedural_puddles" &&
+  postFxOnState.postFxActive === true &&
+  postFxOnState.postFxPassCalls === 1 &&
   streetModeState.shadows === true &&
   streetModeState.drawCalls > 0 &&
   streetModeState.drawCalls < 250 &&
@@ -367,11 +387,15 @@ const visualProfileOk =
   dataModeRestoredState.visualDetailVisible === false &&
   dataModeRestoredState.unknownPreviewVisible === true &&
   dataModeRestoredState.illustrativeLandscapeVisible === false &&
+  dataModeRestoredState.streetSurfaceMode === "data_flat" &&
+  dataModeRestoredState.postFxActive === false &&
   hiddenUnknownInData === 0 &&
   streetModeRestoredState.profile === "street" &&
   streetModeRestoredState.visualDetailVisible === true &&
   streetModeRestoredState.unknownPreviewVisible === false &&
   streetModeRestoredState.illustrativeLandscapeVisible === true &&
+  streetModeRestoredState.streetSurfaceMode === "wet_procedural_puddles" &&
+  streetModeRestoredState.postFxActive === true &&
   hiddenUnknownStreetRestored === 59 &&
   unknownFocused === true &&
   JSON.stringify(sourceCountsAfterProfiles) === JSON.stringify(sourceCounts) &&
@@ -471,6 +495,7 @@ const ok =
   renderInfo.environmentType === "outdoor_procedural_sky" &&
   renderInfo.illustrativeTreeInstances > 0 &&
   renderInfo.unknownPreviewPolicy === "data_default_on_street_default_off" &&
+  renderInfo.postFxPipeline === "linear_hdr_msaa4_single_pass" &&
   treeInstanceCount === report.counts.trees &&
   report.height.cmab_ml_estimated > 0 &&
   sourceCounts.CMAB === report.height.cmab_ml_estimated &&
@@ -544,6 +569,23 @@ console.log(JSON.stringify({
     facadeTemplateCounts: streetModeState.facadeTemplateCounts,
     environmentReflections: streetModeState.environmentReflections,
     environmentType: streetModeState.environmentType,
+    postFxPipeline: streetModeState.postFxPipeline,
+    dataPostFxActive: dataModeState.postFxActive,
+    streetPostFxActive: streetModeState.postFxActive,
+    streetPostFxMode: streetModeState.postFxMode,
+    streetPostFxPassCalls: streetModeState.postFxPassCalls,
+    postFxOffState: {
+      active: postFxOffState.postFxActive,
+      mode: postFxOffState.postFxMode,
+      passCalls: postFxOffState.postFxPassCalls,
+    },
+    postFxOnState: {
+      active: postFxOnState.postFxActive,
+      mode: postFxOnState.postFxMode,
+      passCalls: postFxOnState.postFxPassCalls,
+    },
+    dataSurfaceMode: dataModeState.streetSurfaceMode,
+    streetSurfaceMode: streetModeState.streetSurfaceMode,
     routeStyle: streetModeState.routeStyle,
     streetRouteWidthM: streetModeState.streetRouteWidthM,
     dataRouteVisibility,
